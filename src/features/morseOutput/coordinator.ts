@@ -91,10 +91,18 @@ export function createMorseOutputController (): MorseOutputController {
 	let active: MorseOutputMode | null = null
 	const flashTimers: number[] = []
 	let appSub: { remove: () => void } | null = null
+	/** Settle pending vibration/flashlight waiters when timers are cleared. */
+	let settleActiveWait: (() => void) | null = null
 
 	const clearFlashTimers = () => {
 		flashTimers.forEach((id) => clearTimeout(id))
 		flashTimers.length = 0
+	}
+
+	const settleWaiters = () => {
+		const settle = settleActiveWait
+		settleActiveWait = null
+		settle?.()
 	}
 
 	const ensureAppGuard = () => {
@@ -114,6 +122,7 @@ export function createMorseOutputController (): MorseOutputController {
 	const stopInternal = async () => {
 		generation += 1
 		clearFlashTimers()
+		settleWaiters()
 		getVibrationActuator().cancel()
 		await audio.stop()
 		const torch = getTorchDriver()
@@ -173,7 +182,13 @@ export function createMorseOutputController (): MorseOutputController {
 		getVibrationActuator().vibrate(pattern)
 		const total = timeline.totalDurationMs
 		await new Promise<void>((resolve) => {
-			const id = setTimeout(() => resolve(), total) as unknown as number
+			settleActiveWait = resolve
+			const id = setTimeout(() => {
+				if (settleActiveWait === resolve) {
+					settleActiveWait = null
+				}
+				resolve()
+			}, total) as unknown as number
 			flashTimers.push(id)
 		})
 		if (generation !== gen) {
@@ -214,6 +229,7 @@ export function createMorseOutputController (): MorseOutputController {
 		request.onProgress?.({ playing: true, mode: 'flashlight' })
 		const pulses = timelineToBinaryPulses(timeline)
 		await new Promise<void>((resolve) => {
+			settleActiveWait = resolve
 			for (const pulse of pulses) {
 				const id = setTimeout(() => {
 					if (generation !== gen) {
@@ -224,6 +240,9 @@ export function createMorseOutputController (): MorseOutputController {
 				flashTimers.push(id)
 			}
 			const doneId = setTimeout(() => {
+				if (settleActiveWait === resolve) {
+					settleActiveWait = null
+				}
 				resolve()
 			}, timeline.totalDurationMs + 20) as unknown as number
 			flashTimers.push(doneId)
@@ -244,19 +263,11 @@ export function createMorseOutputController (): MorseOutputController {
 
 	ensureAppGuard()
 
-	let releaseProtection: (() => void) | null = null
-
-	const clearProtection = () => {
-		releaseProtection?.()
-		releaseProtection = null
-	}
-
 	return {
 		async play (request) {
 			await stopInternal()
-			clearProtection()
-			// Acquire before any async output so interstitial eligibility is sync-safe.
-			releaseProtection = acquirePlaybackProtection()
+			// Local token per play — never stored in a shared mutable slot.
+			const release = acquirePlaybackProtection()
 			const gen = generation
 			try {
 				let result: MorseOutputResult
@@ -275,19 +286,16 @@ export function createMorseOutputController (): MorseOutputController {
 					error: 'Не удалось воспроизвести сигнал.',
 				}
 			} finally {
-				// Always release — stop/background may have bumped generation.
-				clearProtection()
+				release()
 			}
 		},
 		async stop () {
 			await stopInternal()
-			clearProtection()
 		},
 		isPlaying: () => active != null || audio.isPlaying(),
 		activeMode: () => active,
 		dispose () {
 			void stopInternal()
-			clearProtection()
 			appSub?.remove()
 			appSub = null
 		},

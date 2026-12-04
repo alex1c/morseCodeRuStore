@@ -72,6 +72,7 @@ import { loadYandexAds } from './yandexAdsNative'
 export type RequestInterstitialResult = {
 	shown: boolean
 	missingTerminal?: boolean
+	continuation: 'safe' | 'unsafe'
 }
 
 type AdsContextValue = {
@@ -105,7 +106,10 @@ const AdsContext = createContext<AdsContextValue>({
 	setOnboarding: () => undefined,
 	setTrainingActive: () => undefined,
 	setAudioActive: () => undefined,
-	requestInterstitial: async () => ({ shown: false }),
+	requestInterstitial: async () => ({
+		shown: false,
+		continuation: 'safe',
+	}),
 	markMainReached: async () => undefined,
 	armLaunchOpportunity: () => undefined,
 })
@@ -392,7 +396,7 @@ export function AdsProvider ({ children }: AdsProviderProps) {
 			} = {},
 		): Promise<RequestInterstitialResult> => {
 			if (showingRef.current) {
-				return { shown: false }
+				return { shown: false, continuation: 'safe' }
 			}
 			showingRef.current = true
 			try {
@@ -418,6 +422,7 @@ export function AdsProvider ({ children }: AdsProviderProps) {
 						result.shown && 'missingTerminal' in result
 							? Boolean(result.missingTerminal)
 							: undefined,
+					continuation: result.continuation,
 				}
 			} finally {
 				showingRef.current = false

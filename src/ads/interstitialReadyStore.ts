@@ -1,7 +1,9 @@
 /**
- * Preload-first interstitial store.
- * User transitions never wait on network load — only show a ready creative
- * or skip immediately and kick background preload.
+ * Preload-first interstitial store (Phase R1.2).
+ *
+ * User transitions never wait on network load.
+ * Fullscreen ownership is process-level — provider remount does NOT clear unsafe.
+ * Load/show generations are monotonic and never reuse after reopen.
  */
 
 import { trackAnalyticsEvent, ANALYTICS_EVENTS } from '@/src/analytics'
@@ -10,12 +12,16 @@ import { resolveInterstitialUnitId } from '@/src/config/ads'
 import { getOptionalSdkPermissions } from '@/src/privacy/optional-sdk-sync'
 
 import { normalizeAdErrorBucket, latencyBucketMs } from './errorBuckets'
-import {
-	presentInterstitialWithLifecycle,
-	type InterstitialAdLike,
-} from './interstitialLifecycle'
+import type { InterstitialAdLike } from './interstitialLifecycle'
 import { loadYandexAds } from './yandexAdsNative'
 import { ADS_ELIGIBILITY_REASONS } from './eligibilityReasons'
+
+/** Total budget for InterstitialAdLoader.create + loadAd. */
+export const INTERSTITIAL_PRELOAD_TIMEOUT_MS = 30_000
+/** Retry delay after preload failure/timeout. */
+export const INTERSTITIAL_PRELOAD_RETRY_MS = 30_000
+/** Wait for dismiss/failed-to-show after show() accepted. */
+export const INTERSTITIAL_TERMINAL_TIMEOUT_MS = 120_000
 
 export type InterstitialStorePhase =
 	| 'idle'
@@ -30,12 +36,21 @@ type StoreListener = (phase: InterstitialStorePhase) => void
 
 let phase: InterstitialStorePhase = 'idle'
 let readyAd: InterstitialAdLike | null = null
+/** Monotonic — never reset to 0 on reopen (R11-04). */
 let loadGeneration = 0
+/** Monotonic show instance id for terminal ownership (R11-01). */
+let showGeneration = 0
+let activeShowGeneration = 0
 let disposed = false
 let retryTimer: ReturnType<typeof setTimeout> | null = null
+let preloadWatchdog: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<StoreListener>()
 
-/** After show accepted but no terminal callback — block further shows. */
+/**
+ * Process-level fullscreen uncertainty. Independent of React provider lifecycle.
+ * Cleared only by a terminal callback for the matching show generation,
+ * or by test reset — never by remount/consent/foreground alone.
+ */
 let unsafeFullscreen = false
 
 function setPhase (next: InterstitialStorePhase): void {
@@ -47,6 +62,10 @@ function setPhase (next: InterstitialStorePhase): void {
 
 export function getInterstitialStorePhase (): InterstitialStorePhase {
 	return phase
+}
+
+export function getInterstitialLoadGenerationForTests (): number {
+	return loadGeneration
 }
 
 export function isInterstitialReady (): boolean {
@@ -74,6 +93,59 @@ function clearRetryTimer (): void {
 	}
 }
 
+function clearPreloadWatchdog (): void {
+	if (preloadWatchdog != null) {
+		clearTimeout(preloadWatchdog)
+		preloadWatchdog = null
+	}
+}
+
+function schedulePreloadRetry (reason: string): void {
+	clearRetryTimer()
+	setPhase('retry_wait')
+	trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
+		store: getActiveStoreId(),
+		format: 'interstitial',
+		outcome: 'preload_retry_scheduled',
+		reason,
+		error_bucket: reason === 'preload_timeout' ? 'timeout' : 'sdk_error',
+	})
+	retryTimer = setTimeout(() => {
+		retryTimer = null
+		if (!disposed && !unsafeFullscreen) {
+			preloadInterstitialAd({ force: true })
+		}
+	}, INTERSTITIAL_PRELOAD_RETRY_MS)
+}
+
+/**
+ * Clear unsafe only when the matching show instance delivers a terminal event.
+ * Does not auto-continue any cancelled user opportunity.
+ */
+function recoverFromUnsafeTerminal (
+	showGen: number,
+	outcome: 'dismissed' | 'failed_to_show',
+): void {
+	if (showGen !== activeShowGeneration) {
+		return
+	}
+	if (!unsafeFullscreen && phase !== 'unsafe') {
+		return
+	}
+	unsafeFullscreen = false
+	activeShowGeneration = 0
+	trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_DISMISSED, {
+		store: getActiveStoreId(),
+		format: 'interstitial',
+		outcome: outcome === 'dismissed' ? 'late_recover' : 'late_fail_recover',
+		result: `show-${showGen}`,
+	})
+	if (!disposed) {
+		setPhase('idle')
+		preloadInterstitialAd({ force: true })
+	}
+}
+
 /**
  * Background preload. Safe to call repeatedly — single-flight.
  * Never awaited on the user navigation path.
@@ -93,6 +165,9 @@ export function preloadInterstitialAd (options: {
 		}
 	}
 	if (phase === 'retry_wait' && !options.force) {
+		return
+	}
+	if (phase === 'unsafe') {
 		return
 	}
 
@@ -121,6 +196,7 @@ export function preloadInterstitialAd (options: {
 	}
 
 	clearRetryTimer()
+	clearPreloadWatchdog()
 	const generation = ++loadGeneration
 	readyAd = null
 	setPhase('loading')
@@ -130,7 +206,7 @@ export function preloadInterstitialAd (options: {
 		store,
 		format: 'interstitial',
 		outcome: 'preload_requested',
-		result: 'preload_requested',
+		result: `load-${generation}`,
 	})
 	trackAnalyticsEvent(ANALYTICS_EVENTS.AD_REQUEST, {
 		store,
@@ -138,13 +214,40 @@ export function preloadInterstitialAd (options: {
 		outcome: 'preload_requested',
 	})
 
+	let timedOut = false
+	preloadWatchdog = setTimeout(() => {
+		preloadWatchdog = null
+		if (disposed || generation !== loadGeneration) {
+			return
+		}
+		timedOut = true
+		// Invalidate this load operation — late success/failure ignored.
+		loadGeneration += 1
+		readyAd = null
+		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
+			store,
+			format: 'interstitial',
+			outcome: 'preload_timeout',
+			error_bucket: 'timeout',
+			reason: ADS_ELIGIBILITY_REASONS.LOAD_FAILED,
+			result: `load-${generation}`,
+		})
+		if (!unsafeFullscreen) {
+			schedulePreloadRetry('preload_timeout')
+		}
+	}, INTERSTITIAL_PRELOAD_TIMEOUT_MS)
+
 	void (async () => {
 		try {
 			const loader = await sdk.InterstitialAdLoader.create()
-			const ad = await loader.loadAd({ adUnitId: unitId })
-			if (disposed || generation !== loadGeneration) {
+			if (timedOut || disposed || generation !== loadGeneration) {
 				return
 			}
+			const ad = await loader.loadAd({ adUnitId: unitId })
+			if (timedOut || disposed || generation !== loadGeneration) {
+				return
+			}
+			clearPreloadWatchdog()
 			readyAd = ad
 			setPhase('ready')
 			trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_LOADED, {
@@ -161,9 +264,10 @@ export function preloadInterstitialAd (options: {
 				latency_bucket: latencyBucketMs(started),
 			})
 		} catch (error) {
-			if (disposed || generation !== loadGeneration) {
+			if (timedOut || disposed || generation !== loadGeneration) {
 				return
 			}
+			clearPreloadWatchdog()
 			readyAd = null
 			const bucket = normalizeAdErrorBucket(error)
 			trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
@@ -180,34 +284,41 @@ export function preloadInterstitialAd (options: {
 					outcome: 'no_fill',
 				})
 			}
-			setPhase('retry_wait')
-			retryTimer = setTimeout(() => {
-				retryTimer = null
-				if (!disposed && !unsafeFullscreen) {
-					preloadInterstitialAd({ force: true })
-				}
-			}, 30_000)
+			schedulePreloadRetry('preload_failed')
 		}
 	})()
 }
 
+/**
+ * Discriminated present result — continuation safety is explicit (R11-01).
+ */
 export type PresentReadyResult =
 	| {
-			kind: 'shown'
+			kind: 'not_shown'
+			reason: string
+			continuation: 'safe' | 'unsafe'
+	  }
+	| {
+			kind: 'completed'
 			impressed: boolean
-			dismissed: boolean
-			missingTerminal: boolean
-			/** Policy may count this as a fullscreen attempt even without impression. */
+			continuation: 'safe'
 			countTowardSessionCap: boolean
 	  }
-	| { kind: 'rejected'; reason: string }
+	| {
+			kind: 'fullscreen_unknown'
+			continuation: 'unsafe'
+			countTowardSessionCap: boolean
+	  }
 
 /**
  * Present the currently ready ad. Never loads.
- * Uses a single show() via presentInterstitialWithLifecycle.
+ * Lifecycle listeners survive terminal-timeout so late dismiss recovers unsafe.
  */
 export async function presentReadyInterstitial (options: {
 	isOpportunityLive: () => boolean
+	finalEligibility?: () =>
+		| { allowed: true }
+		| { allowed: false; reason: string }
 	correlationId?: string
 	trigger?: string
 	terminalTimeoutMs?: number
@@ -215,12 +326,14 @@ export async function presentReadyInterstitial (options: {
 	const store = getActiveStoreId()
 	const trigger = options.trigger
 	const correlation = options.correlationId
-	const terminalTimeoutMs = options.terminalTimeoutMs ?? 120_000
+	const terminalTimeoutMs =
+		options.terminalTimeoutMs ?? INTERSTITIAL_TERMINAL_TIMEOUT_MS
 
 	if (unsafeFullscreen || phase === 'unsafe') {
 		return {
-			kind: 'rejected',
-			reason: ADS_ELIGIBILITY_REASONS.SHOW_IN_PROGRESS,
+			kind: 'not_shown',
+			reason: 'FULLSCREEN_UNSAFE',
+			continuation: 'unsafe',
 		}
 	}
 	if (phase !== 'ready' || !readyAd) {
@@ -233,8 +346,9 @@ export async function presentReadyInterstitial (options: {
 			result: correlation,
 		})
 		return {
-			kind: 'rejected',
+			kind: 'not_shown',
 			reason: ADS_ELIGIBILITY_REASONS.AD_NOT_READY,
+			continuation: 'safe',
 		}
 	}
 	if (!options.isOpportunityLive()) {
@@ -246,11 +360,36 @@ export async function presentReadyInterstitial (options: {
 			reason: 'STALE_OPPORTUNITY',
 			result: correlation,
 		})
-		return { kind: 'rejected', reason: 'STALE_OPPORTUNITY' }
+		return {
+			kind: 'not_shown',
+			reason: 'STALE_OPPORTUNITY',
+			continuation: 'safe',
+		}
+	}
+
+	if (options.finalEligibility) {
+		const live = options.finalEligibility()
+		if (!live.allowed) {
+			trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SKIPPED, {
+				store,
+				format: 'interstitial',
+				trigger,
+				outcome: live.reason,
+				reason: live.reason,
+				result: correlation,
+			})
+			return {
+				kind: 'not_shown',
+				reason: live.reason,
+				continuation: 'safe',
+			}
+		}
 	}
 
 	const ad = readyAd
 	readyAd = null
+	const showGen = ++showGeneration
+	activeShowGeneration = showGen
 	setPhase('showing')
 
 	trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SHOWN, {
@@ -258,104 +397,125 @@ export async function presentReadyInterstitial (options: {
 		format: 'interstitial',
 		trigger,
 		outcome: 'show_attempted',
-		result: correlation,
+		result: correlation ?? `show-${showGen}`,
 	})
 
-	try {
-		const raced = await Promise.race([
-			presentInterstitialWithLifecycle(ad, {
-				onShown: () => {
-					trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SHOWN, {
-						store,
-						format: 'interstitial',
-						trigger,
-						outcome: 'shown',
-						result: correlation,
-					})
-				},
-				onImpression: () => {
-					trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_IMPRESSION, {
-						store,
-						format: 'interstitial',
-						trigger,
-						outcome: 'impressed',
-						result: correlation,
-					})
-					trackAnalyticsEvent(ANALYTICS_EVENTS.AD_IMPRESSION, {
-						store,
-						format: 'interstitial',
-						trigger,
-						outcome: 'impressed',
-						result: correlation,
-					})
-				},
-				onDismissed: () => {
-					trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_DISMISSED, {
-						store,
-						format: 'interstitial',
-						trigger,
-						outcome: 'dismissed',
-						result: correlation,
-					})
-				},
-				onFailedToShow: (error) => {
-					trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
-						store,
-						format: 'interstitial',
-						trigger,
-						error_bucket: normalizeAdErrorBucket(error),
-						outcome: 'show_failed',
-						result: correlation,
-					})
-				},
-			}).then((outcome) => ({ kind: 'lifecycle' as const, outcome })),
-			new Promise<{ kind: 'terminal_timeout' }>((resolve) => {
-				setTimeout(
-					() => resolve({ kind: 'terminal_timeout' }),
-					terminalTimeoutMs,
-				)
-			}),
-		])
+	let wasShown = false
+	let wasImpressed = false
+	let awaiterSettled = false
+	let resolveAwaiter!: (result: PresentReadyResult) => void
+	const awaiter = new Promise<PresentReadyResult>((resolve) => {
+		resolveAwaiter = resolve
+	})
 
-		if (raced.kind === 'terminal_timeout') {
-			unsafeFullscreen = true
-			setPhase('unsafe')
+	const settleAwaiter = (result: PresentReadyResult) => {
+		if (awaiterSettled) {
+			return
+		}
+		awaiterSettled = true
+		resolveAwaiter(result)
+	}
+
+	const onTerminal = (
+		kind: 'dismissed' | 'failed_to_show',
+		error?: unknown,
+	) => {
+		if (showGen !== activeShowGeneration) {
+			return
+		}
+
+		if (kind === 'dismissed') {
+			trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_DISMISSED, {
+				store,
+				format: 'interstitial',
+				trigger,
+				outcome: 'dismissed',
+				result: correlation ?? `show-${showGen}`,
+			})
+		} else {
 			trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
 				store,
 				format: 'interstitial',
 				trigger,
-				outcome: 'missing_terminal',
-				error_bucket: 'timeout',
-				reason: ADS_ELIGIBILITY_REASONS.AD_STALE,
-				result: correlation,
+				error_bucket: normalizeAdErrorBucket(error),
+				outcome: 'show_failed',
+				result: correlation ?? `show-${showGen}`,
 			})
-			return {
-				kind: 'shown',
-				impressed: false,
-				dismissed: false,
-				missingTerminal: true,
-				countTowardSessionCap: true,
-			}
 		}
 
-		if (raced.outcome.kind === 'failed_to_show') {
+		if (unsafeFullscreen || phase === 'unsafe') {
+			// Late terminal after timeout — recover store, do not continue UX.
+			recoverFromUnsafeTerminal(
+				showGen,
+				kind === 'dismissed' ? 'dismissed' : 'failed_to_show',
+			)
+			return
+		}
+
+		activeShowGeneration = 0
+		if (kind === 'failed_to_show') {
 			setPhase('idle')
 			preloadInterstitialAd({ force: true })
-			return {
-				kind: 'rejected',
+			settleAwaiter({
+				kind: 'not_shown',
 				reason: ADS_ELIGIBILITY_REASONS.LOAD_FAILED,
-			}
+				continuation: 'safe',
+			})
+			return
 		}
 
 		setPhase('idle')
 		preloadInterstitialAd({ force: true })
-		return {
-			kind: 'shown',
-			impressed: raced.outcome.impressed,
-			dismissed: true,
-			missingTerminal: false,
+		settleAwaiter({
+			kind: 'completed',
+			impressed: wasImpressed || wasShown,
+			continuation: 'safe',
 			countTowardSessionCap: true,
+		})
+	}
+
+	ad.onAdShown = () => {
+		if (wasShown) {
+			return
 		}
+		wasShown = true
+		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SHOWN, {
+			store,
+			format: 'interstitial',
+			trigger,
+			outcome: 'shown',
+			result: correlation ?? `show-${showGen}`,
+		})
+	}
+	ad.onAdImpression = () => {
+		if (wasImpressed) {
+			return
+		}
+		wasImpressed = true
+		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_IMPRESSION, {
+			store,
+			format: 'interstitial',
+			trigger,
+			outcome: 'impressed',
+			result: correlation ?? `show-${showGen}`,
+		})
+		trackAnalyticsEvent(ANALYTICS_EVENTS.AD_IMPRESSION, {
+			store,
+			format: 'interstitial',
+			trigger,
+			outcome: 'impressed',
+			result: correlation ?? `show-${showGen}`,
+		})
+	}
+	ad.onAdDismissed = () => {
+		onTerminal('dismissed')
+	}
+	ad.onAdFailedToShow = (error?: unknown) => {
+		onTerminal('failed_to_show', error)
+	}
+
+	try {
+		await ad.show()
 	} catch (error) {
 		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
 			store,
@@ -365,17 +525,52 @@ export async function presentReadyInterstitial (options: {
 			outcome: 'show_rejected',
 			result: correlation,
 		})
-		setPhase('idle')
-		preloadInterstitialAd({ force: true })
+		if (showGen === activeShowGeneration) {
+			activeShowGeneration = 0
+			setPhase('idle')
+			preloadInterstitialAd({ force: true })
+		}
 		return {
-			kind: 'rejected',
+			kind: 'not_shown',
 			reason: ADS_ELIGIBILITY_REASONS.LOAD_FAILED,
+			continuation: 'safe',
 		}
 	}
+
+	// show() accepted — wait for terminal or timeout. Listeners stay attached.
+	const timeoutId = setTimeout(() => {
+		if (awaiterSettled) {
+			return
+		}
+		if (showGen !== activeShowGeneration) {
+			return
+		}
+		unsafeFullscreen = true
+		setPhase('unsafe')
+		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
+			store,
+			format: 'interstitial',
+			trigger,
+			outcome: 'missing_terminal',
+			error_bucket: 'timeout',
+			reason: ADS_ELIGIBILITY_REASONS.AD_STALE,
+			result: correlation ?? `show-${showGen}`,
+		})
+		settleAwaiter({
+			kind: 'fullscreen_unknown',
+			continuation: 'unsafe',
+			countTowardSessionCap: true,
+		})
+	}, terminalTimeoutMs)
+
+	const result = await awaiter
+	clearTimeout(timeoutId)
+	return result
 }
 
 export function invalidateReadyInterstitial (): void {
 	loadGeneration += 1
+	clearPreloadWatchdog()
 	readyAd = null
 	clearRetryTimer()
 	if (phase !== 'showing' && phase !== 'unsafe') {
@@ -386,23 +581,39 @@ export function invalidateReadyInterstitial (): void {
 export function disposeInterstitialStore (): void {
 	disposed = true
 	loadGeneration += 1
+	clearPreloadWatchdog()
 	clearRetryTimer()
 	readyAd = null
-	setPhase('disposed')
+	// Keep unsafeFullscreen — fullscreen ownership outlives provider.
+	setPhase(unsafeFullscreen ? 'unsafe' : 'disposed')
 }
 
-/** Re-open after dispose (provider remount / ads re-allowed). */
+/**
+ * Re-open after dispose (provider remount / ads re-allowed).
+ * Does NOT clear unsafeFullscreen or reset loadGeneration to 0.
+ */
 export function reopenInterstitialStore (): void {
 	disposed = false
-	unsafeFullscreen = false
-	loadGeneration = 0
 	clearRetryTimer()
+	clearPreloadWatchdog()
 	readyAd = null
+	if (unsafeFullscreen) {
+		setPhase('unsafe')
+		return
+	}
 	setPhase('idle')
 }
 
 export function resetInterstitialStoreForTests (): void {
-	reopenInterstitialStore()
+	disposed = false
+	unsafeFullscreen = false
+	loadGeneration = 0
+	showGeneration = 0
+	activeShowGeneration = 0
+	clearRetryTimer()
+	clearPreloadWatchdog()
+	readyAd = null
+	setPhase('idle')
 	listeners.clear()
 }
 
@@ -411,7 +622,8 @@ export function injectReadyInterstitialForTests (
 	ad: InterstitialAdLike,
 ): void {
 	disposed = false
-	unsafeFullscreen = false
-	readyAd = ad
-	setPhase('ready')
+	if (!unsafeFullscreen) {
+		readyAd = ad
+		setPhase('ready')
+	}
 }

@@ -131,10 +131,9 @@ describe('R1.1 interstitial lifecycle', () => {
 		})
 		await jest.advanceTimersByTimeAsync(25)
 		const present = await presentPromise
-		expect(present.kind).toBe('shown')
-		if (present.kind === 'shown') {
-			expect(present.dismissed).toBe(true)
-			expect(present.missingTerminal).toBe(false)
+		expect(present.kind).toBe('completed')
+		if (present.kind === 'completed') {
+			expect(present.continuation).toBe('safe')
 		}
 	})
 
@@ -143,19 +142,11 @@ describe('R1.1 interstitial lifecycle', () => {
 		injectReadyInterstitialForTests(ad)
 		let navigations = 0
 		await runAfterInterstitial(
-			async () => {
-				const result = await presentReadyInterstitial({
+			async () =>
+				presentReadyInterstitial({
 					isOpportunityLive: () => true,
 					terminalTimeoutMs: 1_000,
-				})
-				return {
-					shown: result.kind === 'shown',
-					missingTerminal:
-						result.kind === 'shown'
-							? result.missingTerminal
-							: false,
-				}
-			},
+				}),
 			'result_home',
 			() => {
 				navigations += 1
@@ -170,19 +161,11 @@ describe('R1.1 interstitial lifecycle', () => {
 		injectReadyInterstitialForTests(ad)
 		let navigations = 0
 		const run = runAfterInterstitial(
-			async () => {
-				const result = await presentReadyInterstitial({
+			async () =>
+				presentReadyInterstitial({
 					isOpportunityLive: () => true,
 					terminalTimeoutMs: 100,
-				})
-				return {
-					shown: result.kind === 'shown',
-					missingTerminal:
-						result.kind === 'shown'
-							? result.missingTerminal
-							: false,
-				}
-			},
+				}),
 			'result_next_lesson',
 			() => {
 				navigations += 1
@@ -205,13 +188,9 @@ describe('R1.1 interstitial lifecycle', () => {
 					isOpportunityLive: () => true,
 					terminalTimeoutMs: 5_000,
 				})
-				// Simulate duplicate native dismiss.
 				ad.onAdDismissed?.()
 				ad.onAdDismissed?.()
-				return {
-					shown: result.kind === 'shown',
-					missingTerminal: false,
-				}
+				return result
 			},
 			'result_home',
 			() => {
@@ -263,9 +242,10 @@ describe('R1.1 interstitial lifecycle', () => {
 			isOpportunityLive: () => false,
 			trigger: 'result_home',
 		})
-		expect(result.kind).toBe('rejected')
-		if (result.kind === 'rejected') {
+		expect(result.kind).toBe('not_shown')
+		if (result.kind === 'not_shown') {
 			expect(result.reason).toBe('STALE_OPPORTUNITY')
+			expect(result.continuation).toBe('safe')
 		}
 		expect(isInterstitialReady()).toBe(true)
 	})

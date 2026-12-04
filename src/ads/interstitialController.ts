@@ -39,8 +39,16 @@ const MEANINGFUL_SOURCES: SessionSource[] = [
 ]
 
 export type ShowInterstitialResult =
-	| { shown: true; missingTerminal?: boolean }
-	| { shown: false; reason: string }
+	| {
+			shown: true
+			missingTerminal?: boolean
+			continuation: 'safe' | 'unsafe'
+	  }
+	| {
+			shown: false
+			reason: string
+			continuation: 'safe' | 'unsafe'
+	  }
 
 export function mergeInterstitialOutcome (
 	current: AdsSessionState,
@@ -145,16 +153,28 @@ export async function tryShowInterstitial (
 				)
 				: liveState
 		return {
-			result: { shown: false, reason },
+			result: { shown: false, reason, continuation: 'safe' },
 			state: setMeaningfulSessionCount(next, meaningful),
 		}
 	}
 
 	if (isInterstitialShowUnsafe()) {
-		return finishSkip(
-			ADS_ELIGIBILITY_REASONS.SHOW_IN_PROGRESS,
-			options.getCurrentState?.() ?? working,
-		)
+		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SKIPPED, {
+			store,
+			format: 'interstitial',
+			trigger,
+			outcome: 'FULLSCREEN_UNSAFE',
+			reason: 'FULLSCREEN_UNSAFE',
+			result: options.correlationId,
+		})
+		return {
+			result: {
+				shown: false,
+				reason: 'FULLSCREEN_UNSAFE',
+				continuation: 'unsafe',
+			},
+			state: options.getCurrentState?.() ?? working,
+		}
 	}
 
 	const decision = evaluateInterstitialEligibility(working, trigger, now, {
@@ -218,7 +238,7 @@ export async function tryShowInterstitial (
 		await options.showNative('test-unit')
 		const live = options.getCurrentState?.() ?? working
 		return {
-			result: { shown: true },
+			result: { shown: true, continuation: 'safe' },
 			state: markInterstitialShown(live, Date.now()),
 		}
 	}
@@ -242,30 +262,86 @@ export async function tryShowInterstitial (
 				routeKey: options.routeKey,
 			})
 		},
+		finalEligibility: () => {
+			const liveState = withAudioProtection(
+				setMeaningfulSessionCount(
+					options.getCurrentState?.() ?? working,
+					meaningful,
+				),
+			)
+			if (options.shouldAbort?.()) {
+				return {
+					allowed: false,
+					reason: ADS_ELIGIBILITY_REASONS.CONSENT_PENDING,
+				}
+			}
+			if (
+				options.opportunity &&
+				!isAdOpportunityLive(options.opportunity, {
+					routeKey: options.routeKey,
+				})
+			) {
+				return { allowed: false, reason: 'STALE_OPPORTUNITY' }
+			}
+			if (isInterstitialShowUnsafe()) {
+				return { allowed: false, reason: 'FULLSCREEN_UNSAFE' }
+			}
+			const decision = evaluateInterstitialEligibility(
+				liveState,
+				trigger,
+				Date.now(),
+				{
+					adsAllowed: getOptionalSdkPermissions().adsAllowed,
+					sdkReady: options.sdkReady,
+					showInProgress: options.showInProgress,
+				},
+			)
+			if (!decision.allowed) {
+				return { allowed: false, reason: decision.reason }
+			}
+			return { allowed: true }
+		},
 		correlationId: options.correlationId,
 		trigger,
 	})
 
 	const live = options.getCurrentState?.() ?? working
 
-	if (present.kind === 'rejected') {
+	if (present.kind === 'not_shown') {
+		if (present.continuation === 'unsafe') {
+			return {
+				result: {
+					shown: false,
+					reason: present.reason,
+					continuation: 'unsafe',
+				},
+				state: live,
+			}
+		}
 		if (present.reason === ADS_ELIGIBILITY_REASONS.AD_NOT_READY) {
 			preloadInterstitialAd()
 		}
 		return finishSkip(present.reason, live)
 	}
 
-	// Conservative session-cap accounting for accepted fullscreen attempts,
-	// including missing-terminal (impression may never arrive).
-	if (present.countTowardSessionCap) {
+	if (present.kind === 'fullscreen_unknown') {
 		return {
 			result: {
 				shown: true,
-				missingTerminal: present.missingTerminal,
+				missingTerminal: true,
+				continuation: 'unsafe',
 			},
 			state: markInterstitialShown(live, Date.now()),
 		}
 	}
 
-	return finishSkip(ADS_ELIGIBILITY_REASONS.LOAD_FAILED, live)
+	// completed
+	return {
+		result: {
+			shown: true,
+			missingTerminal: false,
+			continuation: 'safe',
+		},
+		state: markInterstitialShown(live, Date.now()),
+	}
 }

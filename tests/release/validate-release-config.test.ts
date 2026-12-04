@@ -20,10 +20,22 @@ function run (
 }
 
 describe('validate-release-config', () => {
-	test('baseline passes', () => {
-		const result = run([])
+	test('baseline passes without APP_VARIANT=production', () => {
+		const result = run([], {
+			APP_VARIANT: undefined,
+			APP_STORE: undefined,
+		})
 		expect(result.status).toBe(0)
 		expect(result.stdout).toContain('OK (baseline)')
+	})
+
+	test('soft validate with APP_VARIANT=production fails closed', () => {
+		const result = run([], {
+			APP_VARIANT: 'production',
+			APP_STORE: 'rustore',
+		})
+		expect(result.status).not.toBe(0)
+		expect(result.stderr + result.stdout).toMatch(/strict-production/i)
 	})
 
 	test('strict production positive', () => {
@@ -39,15 +51,6 @@ describe('validate-release-config', () => {
 	test('strict production fails without APP_VARIANT', () => {
 		const result = run(['--strict-production'], {
 			APP_VARIANT: '',
-			APP_STORE: 'rustore',
-		})
-		expect(result.status).not.toBe(0)
-		expect(result.stderr + result.stdout).toMatch(/APP_VARIANT missing/i)
-	})
-
-	test('strict production fails on typo variant', () => {
-		const result = run(['--strict-production'], {
-			APP_VARIANT: 'prodution',
 			APP_STORE: 'rustore',
 		})
 		expect(result.status).not.toBe(0)

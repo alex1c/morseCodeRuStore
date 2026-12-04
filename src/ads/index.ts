@@ -80,4 +80,9 @@ export {
 	initializeYandexAds,
 	resetYandexAdsModuleCache,
 	__resetYandexAdsCacheForTests,
+	__setYandexAdsModuleForTests,
 } from './yandexAdsNative'
+export {
+	INTERSTITIAL_PRELOAD_TIMEOUT_MS,
+	getInterstitialLoadGenerationForTests,
+} from './interstitialReadyStore'

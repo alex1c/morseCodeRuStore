@@ -1,34 +1,28 @@
-# DevTools feedback — Morse Phase R1.1
+# DevTools feedback — after Morse R1.2
 
-Reference: ForestMusic DevTools **1.5.8** (`8492b2d`). Do **not** update DevTools main without separate approval. After independent Morse R1.1 acceptance, propose a minimal reusable standard patch.
+Reference: ForestMusic DevTools **1.5.8** (`8492b2d`). Do **not** update DevTools main without approval.
 
-## Recommended reusable standards
+## Confirmed reusable standards (accepted in Morse)
 
-1. **Preload-first interstitial** — never await network on user navigation; ready-ad store with idle/loading/ready/showing/retry_wait/unsafe/disposed.
-2. **Route-bound opportunity** — bind to route key + generation; cancel on blur/unmount/back/background/teardown/consent; never revive by route name alone.
-3. **Cancellation + exactly-once continuation** — short lock only for the show opportunity; duplicate terminal must not double-navigate.
-4. **Missing native callback** — do not start next UX under a potentially open fullscreen; mark unsafe; block further shows.
-5. **Safe fullscreen recovery** — separate load timeout vs show-start failure vs indeterminate open fullscreen.
-6. **Token-based playback / critical-output protection** — sync eligibility; ref-counted acquire/release; do not rely solely on React effects.
-7. **Banner generation ownership** — reject stale loaded/failed/impression; allow same-instance refresh impression windows.
-8. **Retry lifetime + foreground recovery** — 30/60/120 budget not reset by blur/focus; pause/resume across background.
-9. **Resolved production identity validation** — fail-closed on missing/typo/dev/demo identity using resolved config, not string presence alone.
-10. **PowerShell fail-fast** — check `$LASTEXITCODE` after every external command; restore env in `finally`; never trust stale android/APK.
-11. **Integration lifecycle test suite** — mock bridge + fake timers + real controllers/providers for the scenarios that unit helpers missed.
+1. Preload-first interstitial with load watchdog (create+loadAd timeout → retry).
+2. Discriminated present result with explicit `continuation: safe|unsafe`.
+3. Process-level unsafe fullscreen ownership (survives provider remount).
+4. Late matching terminal recovers unsafe without continuing cancelled UX.
+5. Route-bound opportunity; cancel blocks continuation; lock before create.
+6. Final sync eligibility immediately before native show.
+7. Monotonic generations across reopen.
+8. Banner focus: native release → needsLoad; no free focus retry after failure.
+9. Impression owner tokens + epoch invalidate.
+10. Per-operation playback tokens; settle async waiters on cancel.
+11. AppMetrica 4.2.0: `setDataSendingEnabled` (not setStatisticsSending).
+12. Strict production validation against `ads.ts` source of truth.
+13. QA build in isolated workspace (never delete owner android/).
 
-## Possible inherited defects in Shift Calendar (@1163356)
+## Still do not promote without independent review
 
-Do not change calendar sources here. Independently verify:
+- Morse-specific training/playback coupling.
+- Aggressive retry intervals beyond approved 30/60/120.
 
-- Navigation lock spanning interstitial network load
-- Stale opportunity after route leave/return
-- BannerView remaining mounted after blur
-- Retry budget reset / broken after background
-- Stale banner callbacks accepted after remount
-- `analyticsAllowed` persisted but not gating AppMetrica
-- Soft production identity validation
-- QA PowerShell without `$LASTEXITCODE` fail-fast
+## Possible Calendar inheritances
 
-## Next step (post Morse acceptance)
-
-Propose a minimal DevTools patch extracting preload-first + opportunity + impression gate + retry pause/resume + strict identity helpers — without Morse curriculum/UX specifics.
+Same as R1.1 feedback: nav-lock across load, stale opportunity, banner blur keep-alive, soft identity, nonexistent AppMetrica permission method names.

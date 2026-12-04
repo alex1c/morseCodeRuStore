@@ -1,45 +1,51 @@
 import { createBannerImpressionGate } from '@/src/ads'
 
-describe('banner impression gate', () => {
-	test('loaded(0) → impression accepted; duplicate rejected', () => {
+describe('banner impression gate (owner tokens)', () => {
+	test('loaded → impression accepted; duplicate rejected', () => {
 		const gate = createBannerImpressionGate()
-		expect(gate.onLoaded(0)).toBe(true)
-		expect(gate.onImpression(0)).toBe(true)
-		expect(gate.onImpression(0)).toBe(false)
+		const owner = gate.createOwner(0)
+		expect(gate.onLoaded(owner)).toBe(true)
+		expect(gate.onImpression(owner)).toBe(true)
+		expect(gate.onImpression(owner)).toBe(false)
 	})
 
-	test('same-instance refresh loaded(0) opens next impression window', () => {
+	test('same-instance refresh reopens impression window', () => {
 		const gate = createBannerImpressionGate()
-		expect(gate.onLoaded(0)).toBe(true)
-		expect(gate.onImpression(0)).toBe(true)
-		// SDK-managed refresh keeps the same requestKey.
-		expect(gate.onLoaded(0)).toBe(true)
-		expect(gate.onImpression(0)).toBe(true)
+		const owner = gate.createOwner(0)
+		expect(gate.onLoaded(owner)).toBe(true)
+		expect(gate.onImpression(owner)).toBe(true)
+		expect(gate.onLoaded(owner)).toBe(true)
+		expect(gate.onImpression(owner)).toBe(true)
 	})
 
-	test('stale loaded from older instance is rejected', () => {
+	test('stale owner after reset cannot reclaim', () => {
 		const gate = createBannerImpressionGate()
-		expect(gate.onLoaded(2)).toBe(true)
-		expect(gate.onImpression(2)).toBe(true)
-		expect(gate.onLoaded(1)).toBe(false)
-		expect(gate.getActiveRequestKey()).toBe(2)
-	})
-
-	test('stale failed and stale impression from older instance rejected', () => {
-		const gate = createBannerImpressionGate()
-		expect(gate.onLoaded(2)).toBe(true)
-		expect(gate.onFailed(1)).toBe(false)
-		expect(gate.onImpression(1)).toBe(false)
-		expect(gate.onImpression(2)).toBe(true)
-	})
-
-	test('invalidate rejects all subsequent callbacks', () => {
-		const gate = createBannerImpressionGate()
-		gate.onLoaded(1)
-		gate.invalidate('blur')
-		expect(gate.onLoaded(2)).toBe(false)
-		expect(gate.onImpression(2)).toBe(false)
+		const oldOwner = gate.createOwner(1)
+		expect(gate.onLoaded(oldOwner)).toBe(true)
 		gate.reset()
-		expect(gate.onLoaded(3)).toBe(true)
+		const newOwner = gate.createOwner(2)
+		expect(gate.onLoaded(oldOwner)).toBe(false)
+		expect(gate.onLoaded(newOwner)).toBe(true)
+		expect(gate.onImpression(oldOwner)).toBe(false)
+		expect(gate.onFailed(oldOwner)).toBe(false)
+	})
+
+	test('STALE_DURING_NEW_REQUEST: old loaded between reset and new loaded rejected', () => {
+		const gate = createBannerImpressionGate()
+		const oldOwner = gate.createOwner(1)
+		gate.onLoaded(oldOwner)
+		gate.reset()
+		expect(gate.onLoaded(oldOwner)).toBe(false)
+		const fresh = gate.createOwner(1)
+		expect(gate.onLoaded(fresh)).toBe(true)
+	})
+
+	test('older instance rejected after newer owner', () => {
+		const gate = createBannerImpressionGate()
+		const a = gate.createOwner(1)
+		const b = gate.createOwner(2)
+		expect(gate.onLoaded(b)).toBe(true)
+		expect(gate.onLoaded(a)).toBe(false)
+		expect(gate.onImpression(a)).toBe(false)
 	})
 })

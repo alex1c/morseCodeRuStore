@@ -139,22 +139,21 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 	})
 	const timers: number[] = []
 	let playing = false
-	let releaseProtection: (() => void) | null = null
+	/** Active operation releases — stop() frees only these owned tokens. */
+	const activeReleases = new Set<() => void>()
 
 	const clearTimers = () => {
 		timers.forEach((id) => clearTimeout(id))
 		timers.length = 0
 	}
 
-	const clearProtection = () => {
-		releaseProtection?.()
-		releaseProtection = null
-	}
-
 	const stop = async () => {
 		clearTimers()
 		playing = false
-		clearProtection()
+		for (const release of activeReleases) {
+			release()
+		}
+		activeReleases.clear()
 		await gate.stop()
 	}
 
@@ -164,8 +163,9 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		onActiveElement?: (index: number) => void,
 	) => {
 		clearTimers()
-		clearProtection()
-		releaseProtection = acquirePlaybackProtection()
+		// Own token per operation — never overwrite another op's release fn.
+		const release = acquirePlaybackProtection()
+		activeReleases.add(release)
 		onActiveElement?.(-1)
 		if (onActiveElement) {
 			scheduleHighlightsFromTimeline(
@@ -195,7 +195,9 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		} finally {
 			playing = false
 			clearTimers()
-			clearProtection()
+			if (activeReleases.delete(release)) {
+				release()
+			}
 		}
 	}
 
@@ -206,8 +208,8 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		onActiveCharacterIndex?: (index: number) => void,
 	) => {
 		clearTimers()
-		clearProtection()
-		releaseProtection = acquirePlaybackProtection()
+		const release = acquirePlaybackProtection()
+		activeReleases.add(release)
 		onActiveCharacterIndex?.(-1)
 		if (onActiveCharacterIndex) {
 			scheduleCharacterHighlightsFromText(
@@ -239,7 +241,9 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		} finally {
 			playing = false
 			clearTimers()
-			clearProtection()
+			if (activeReleases.delete(release)) {
+				release()
+			}
 		}
 	}
 

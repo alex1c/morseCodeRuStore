@@ -43,8 +43,13 @@ export type YandexAdsBridge = {
 }
 
 let cached: YandexAdsBridge | null | undefined
+/** Test-only override — bypasses Platform/require. */
+let testOverride: YandexAdsBridge | null | undefined
 
 export function loadYandexAds (): YandexAdsBridge | null {
+	if (testOverride !== undefined) {
+		return testOverride
+	}
 	if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
 		cached = null
 		return null
@@ -63,6 +68,13 @@ export function loadYandexAds (): YandexAdsBridge | null {
 	}
 }
 
+/** Inject a mock bridge for integration tests (R11-02). */
+export function __setYandexAdsModuleForTests (
+	mod: YandexAdsBridge | null | undefined,
+): void {
+	testOverride = mod
+}
+
 /** @deprecated Prefer loadYandexAds — kept for older Morse imports. */
 export function getYandexAdsModule (): YandexAdsBridge | null {
 	return loadYandexAds()
@@ -71,10 +83,12 @@ export function getYandexAdsModule (): YandexAdsBridge | null {
 /** Test helper — clear the lazy cache. */
 export function __resetYandexAdsCacheForTests (): void {
 	cached = undefined
+	testOverride = undefined
 }
 
 export function resetYandexAdsModuleCache (): void {
 	cached = undefined
+	testOverride = undefined
 }
 
 /**

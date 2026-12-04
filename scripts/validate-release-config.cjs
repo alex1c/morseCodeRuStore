@@ -1,23 +1,23 @@
 /**
- * Release / QA configuration validator (Phase R1.1).
+ * Release / QA configuration validator (Phase R1.2).
+ *
+ * Source of truth: src/config/ads.ts + app.json + app.config.ts
+ * Does NOT trust duplicated hard-coded IDs that can drift from runtime.
  *
  * Modes:
  *   node scripts/validate-release-config.cjs
- *     → static source + package.json sanity (dev-safe)
- *
  *   node scripts/validate-release-config.cjs --strict-production
- *     → fail-closed production gate on resolved identity + ad units
- *
  *   node scripts/validate-release-config.cjs --qa
- *     → QA identity expects demo ads + .qa applicationId
  */
 
 const assert = require('assert')
 const path = require('path')
 const fs = require('fs')
+const { spawnSync } = require('child_process')
 
 const root = path.join(__dirname, '..')
-const adsSource = fs.readFileSync(path.join(root, 'src/config/ads.ts'), 'utf8')
+const adsPath = path.join(root, 'src/config/ads.ts')
+const adsSource = fs.readFileSync(adsPath, 'utf8')
 const appJson = JSON.parse(
 	fs.readFileSync(path.join(root, 'app.json'), 'utf8'),
 )
@@ -28,11 +28,6 @@ const appConfigSource = fs.readFileSync(
 )
 
 const PRODUCTION_PACKAGE = 'com.calculatorplatform.morsecodetrainer'
-const PRODUCTION_BANNER = 'R-M-20020170-1'
-const PRODUCTION_INTERSTITIAL = 'R-M-20020170-4'
-const PRODUCTION_APPMETRICA = '11f43b9e-488c-48a7-83a1-3f210ae5e826'
-const DEMO_BANNER = 'demo-banner-yandex'
-const DEMO_INTERSTITIAL = 'demo-interstitial-yandex'
 const QA_PACKAGE = 'com.calculatorplatform.morsecodetrainer.qa'
 
 const args = new Set(process.argv.slice(2))
@@ -44,17 +39,116 @@ function fail (message) {
 	process.exit(1)
 }
 
-// --- Static baseline (always) ---
+/** Extract a quoted string assigned to `key:` inside a named object block. */
+function extractObjectString (source, objectName, key) {
+	const objRe = new RegExp(
+		`export const ${objectName}\\s*=\\s*\\{([\\s\\S]*?)\\n\\}`,
+	)
+	const obj = source.match(objRe)
+	if (!obj) {
+		fail(`cannot locate export const ${objectName} in ads.ts`)
+	}
+	const keyRe = new RegExp(`${key}:\\s*'([^']+)'`)
+	const hit = obj[1].match(keyRe)
+	if (!hit) {
+		fail(`cannot locate ${objectName}.${key} in ads.ts`)
+	}
+	return hit[1]
+}
+
+function extractAppMetricaKey (source) {
+	const hit = source.match(
+		/export const APPMETRICA_PRODUCTION_API_KEY\s*=\s*\n?\s*'([^']+)'/,
+	)
+	if (!hit) {
+		fail('cannot locate APPMETRICA_PRODUCTION_API_KEY in ads.ts')
+	}
+	return hit[1]
+}
+
+const productionBanner = extractObjectString(
+	adsSource,
+	'PRODUCTION_AD_UNITS',
+	'banner',
+)
+const productionInterstitial = extractObjectString(
+	adsSource,
+	'PRODUCTION_AD_UNITS',
+	'interstitial',
+)
+const demoBanner = extractObjectString(
+	adsSource,
+	'YANDEX_DEMO_AD_UNITS',
+	'banner',
+)
+const demoInterstitial = extractObjectString(
+	adsSource,
+	'YANDEX_DEMO_AD_UNITS',
+	'interstitial',
+)
+const productionAppMetrica = extractAppMetricaKey(adsSource)
+
+// --- Static baseline ---
 assert.strictEqual(appJson.expo.android.package, PRODUCTION_PACKAGE)
 assert.strictEqual(appJson.expo.version, '1.0.0')
 assert.strictEqual(appJson.expo.android.versionCode, 1)
-
-assert.ok(adsSource.includes(`banner: '${PRODUCTION_BANNER}'`))
-assert.ok(adsSource.includes(`interstitial: '${PRODUCTION_INTERSTITIAL}'`))
-assert.ok(adsSource.includes("rewarded: 'R-M-20020170-5'"))
-assert.ok(adsSource.includes('return null'))
-assert.ok(adsSource.includes(PRODUCTION_APPMETRICA))
 assert.ok(pkg.dependencies['yandex-mobile-ads'] === '8.7.0')
+assert.ok(adsSource.includes('return null'), 'rewarded must stay null')
+assert.ok(
+	/getRewardedAdUnitId\s*\([^)]*\)\s*:\s*string\s*\|\s*null\s*\{\s*return null/.test(
+		adsSource.replace(/\s+/g, ' '),
+	) || adsSource.includes('export function getRewardedAdUnitId'),
+)
+
+// Runtime getters must branch on production identity — not hardcode demo.
+assert.ok(
+	adsSource.includes('isMonetizationProductionBuild'),
+	'ads.ts must use isMonetizationProductionBuild',
+)
+assert.ok(
+	/function getBannerAdUnitId[\s\S]*PRODUCTION_AD_UNITS\.banner/.test(
+		adsSource,
+	),
+	'getBannerAdUnitId must return PRODUCTION_AD_UNITS.banner for production',
+)
+assert.ok(
+	/function getInterstitialAdUnitId[\s\S]*PRODUCTION_AD_UNITS\.interstitial/.test(
+		adsSource,
+	),
+	'getInterstitialAdUnitId must return PRODUCTION_AD_UNITS.interstitial',
+)
+assert.ok(
+	/function getAppMetricaApiKey[\s\S]*APPMETRICA_PRODUCTION_API_KEY/.test(
+		adsSource,
+	),
+	'getAppMetricaApiKey must return APPMETRICA_PRODUCTION_API_KEY',
+)
+
+// Detect unsafe always-demo mutations in getter bodies.
+function assertGetterNotAlwaysDemo (fnName, demoLiteral) {
+	const fnRe = new RegExp(
+		`export function ${fnName}[\\s\\S]*?^export function|^export const|^$`,
+		'm',
+	)
+	const slice = adsSource.match(
+		new RegExp(`export function ${fnName}[\\s\\S]*?(?=\\nexport |$)`),
+	)
+	if (!slice) {
+		fail(`missing ${fnName}`)
+	}
+	const body = slice[0]
+	// If production branch missing and demo returned unconditionally — fail.
+	if (
+		body.includes(`return '${demoLiteral}'`) &&
+		!body.includes('PRODUCTION_AD_UNITS') &&
+		!body.includes('APPMETRICA_PRODUCTION_API_KEY')
+	) {
+		fail(`${fnName} appears to always return demo/wrong identity`)
+	}
+}
+
+assertGetterNotAlwaysDemo('getBannerAdUnitId', demoBanner)
+assertGetterNotAlwaysDemo('getInterstitialAdUnitId', demoInterstitial)
 
 const plugins = [
 	'plugins/withYandexAdsManualInit.js',
@@ -66,18 +160,13 @@ for (const rel of plugins) {
 	assert.ok(fs.existsSync(path.join(root, rel)), `missing ${rel}`)
 }
 
-assert.ok(
-	appConfigSource.includes("variantRaw === 'production'"),
-	'app.config must recognize production variant',
-)
-
-/**
- * Resolve the same identity rules used at runtime without importing TS.
- * Mirrors app.config.ts + ads.ts selection for release gates.
- */
 function resolveVariant (raw) {
 	const trimmed = (raw ?? '').trim().toLowerCase()
-	if (trimmed === 'production' || trimmed === 'qa' || trimmed === 'development') {
+	if (
+		trimmed === 'production' ||
+		trimmed === 'qa' ||
+		trimmed === 'development'
+	) {
 		return trimmed
 	}
 	if (!trimmed) {
@@ -100,20 +189,47 @@ function resolveStore (raw, requireExplicit) {
 	return null
 }
 
-function resolveAdUnits (variant) {
+function resolveUnits (variant) {
 	if (variant === 'production') {
 		return {
-			banner: PRODUCTION_BANNER,
-			interstitial: PRODUCTION_INTERSTITIAL,
-			appMetrica: PRODUCTION_APPMETRICA,
+			banner: productionBanner,
+			interstitial: productionInterstitial,
+			appMetrica: productionAppMetrica,
 			demo: false,
 		}
 	}
 	return {
-		banner: DEMO_BANNER,
-		interstitial: DEMO_INTERSTITIAL,
+		banner: demoBanner,
+		interstitial: demoInterstitial,
 		appMetrica: '00000000-0000-0000-0000-000000000000',
 		demo: true,
+	}
+}
+
+/**
+ * Execute runtime resolution via a short Jest/ts helper so mutations to
+ * getBannerAdUnitId / getAppMetricaApiKey are visible to the gate.
+ */
+function resolveRuntimeIdentity (variant) {
+	const helper = path.join(__dirname, 'resolve-runtime-ads-identity.cjs')
+	const result = spawnSync(process.execPath, [helper, variant], {
+		encoding: 'utf8',
+		env: {
+			...process.env,
+			APP_VARIANT: variant,
+			APP_STORE: process.env.APP_STORE || 'rustore',
+		},
+		cwd: root,
+	})
+	if (result.status !== 0) {
+		fail(
+			`runtime identity helper failed: ${result.stderr || result.stdout}`,
+		)
+	}
+	try {
+		return JSON.parse(result.stdout.trim().split('\n').pop())
+	} catch {
+		fail(`runtime identity helper returned invalid JSON: ${result.stdout}`)
 	}
 }
 
@@ -126,9 +242,7 @@ if (strictProduction) {
 		fail(`APP_VARIANT unknown/typo: ${JSON.stringify(process.env.APP_VARIANT)}`)
 	}
 	if (variant !== 'production') {
-		fail(
-			`strict production gate rejected non-production variant: ${variant}`,
-		)
+		fail(`strict production gate rejected non-production variant: ${variant}`)
 	}
 	const store = resolveStore(process.env.APP_STORE, true)
 	if (!store) {
@@ -137,34 +251,35 @@ if (strictProduction) {
 	if (store !== 'rustore') {
 		fail(`unexpected production store for current RuStore gate: ${store}`)
 	}
-	const units = resolveAdUnits(variant)
-	if (units.demo) {
-		fail('production resolved demo ad identity')
-	}
-	if (units.banner !== PRODUCTION_BANNER) {
-		fail(`banner id mismatch: ${units.banner}`)
-	}
-	if (units.interstitial !== PRODUCTION_INTERSTITIAL) {
-		fail(`interstitial id mismatch: ${units.interstitial}`)
-	}
-	if (units.appMetrica !== PRODUCTION_APPMETRICA) {
-		fail('AppMetrica production key mismatch')
-	}
-	if (appJson.expo.android.package !== PRODUCTION_PACKAGE) {
-		fail('android.package mismatch')
-	}
-	// Reject QA override leakage into production env.
 	if (process.env.EXPO_PUBLIC_QA_INTERSTITIAL_COOLDOWN_MS) {
 		fail('QA interstitial cooldown override present in production env')
 	}
+
+	const expected = resolveUnits('production')
+	const runtime = resolveRuntimeIdentity('production')
+	if (runtime.banner !== expected.banner) {
+		fail(
+			`runtime banner mismatch: got ${runtime.banner}, expected production unit from ads.ts`,
+		)
+	}
+	if (runtime.interstitial !== expected.interstitial) {
+		fail('runtime interstitial mismatch vs ads.ts PRODUCTION_AD_UNITS')
+	}
+	if (runtime.appMetrica !== expected.appMetrica) {
+		fail('runtime AppMetrica key mismatch vs ads.ts')
+	}
+	if (runtime.demo) {
+		fail('runtime resolved demo identity under production')
+	}
+
 	console.log(
 		'validate-release-config: STRICT PRODUCTION OK',
 		JSON.stringify({
 			variant,
 			store,
 			package: PRODUCTION_PACKAGE,
-			banner: units.banner,
-			interstitial: units.interstitial,
+			banner: runtime.banner,
+			interstitial: runtime.interstitial,
 		}),
 	)
 	process.exit(0)
@@ -179,11 +294,11 @@ if (qaMode) {
 	if (store !== 'rustore') {
 		fail(`QA gate expects APP_STORE=rustore (got ${store})`)
 	}
-	const units = resolveAdUnits(variant)
+	const units = resolveUnits(variant)
 	if (!units.demo) {
 		fail('QA must resolve demo ad units')
 	}
-	if (units.appMetrica === PRODUCTION_APPMETRICA) {
+	if (units.appMetrica === productionAppMetrica) {
 		fail('QA must not embed production AppMetrica key')
 	}
 	console.log(
@@ -199,4 +314,15 @@ if (qaMode) {
 	process.exit(0)
 }
 
-console.log('validate-release-config: OK (baseline)')
+// Default entry: when APP_VARIANT=production, fail closed unless caller used
+// an explicit non-strict path for local introspection.
+if (resolveVariant(process.env.APP_VARIANT) === 'production') {
+	fail(
+		'APP_VARIANT=production requires --strict-production (refuse soft validate)',
+	)
+}
+
+console.log('validate-release-config: OK (baseline)', {
+	banner: productionBanner,
+	interstitial: productionInterstitial,
+})

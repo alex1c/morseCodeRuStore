@@ -1,7 +1,7 @@
 /**
- * Optional AppMetrica native bridge — null when module unavailable.
+ * Optional AppMetrica native bridge — AppMetrica RN 4.2.0.
+ * Real permission API: setDataSendingEnabled (NOT setStatisticsSending).
  * `analyticsAllowed` independently gates activation and event reporting.
- * Advertising personalization consent is NOT equivalent to analytics permission.
  */
 
 import { Platform } from 'react-native'
@@ -14,10 +14,15 @@ type AppMetricaModule =
 
 let cachedModule: AppMetricaModule | null | undefined
 let activated = false
-let statisticsSending = false
+let dataSendingEnabled = false
+/** Test injection of a real-shaped AppMetrica module. */
+let testModule: AppMetricaModule | null | undefined
 
 /** Lazily loads AppMetrica on supported native platforms. */
 export function getAppMetricaModule (): AppMetricaModule | null {
+	if (testModule !== undefined) {
+		return testModule
+	}
 	if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
 		return null
 	}
@@ -35,17 +40,22 @@ export function getAppMetricaModule (): AppMetricaModule | null {
 	return cachedModule
 }
 
+export function __setAppMetricaModuleForTests (
+	mod: AppMetricaModule | null | undefined,
+): void {
+	testModule = mod
+}
+
 function canSendStatistics (): boolean {
 	return getOptionalSdkPermissions().analyticsAllowed
 }
 
 /**
- * Apply current analyticsAllowed to the native SDK when already activated.
- * Uses setStatisticsSending when available (AppMetrica RN API).
+ * Apply current analyticsAllowed via the real AppMetrica 4.2.0 API.
  */
 export function applyAppMetricaStatisticsPermission (): void {
 	const allowed = canSendStatistics()
-	statisticsSending = allowed
+	dataSendingEnabled = allowed
 	if (!activated) {
 		if (allowed) {
 			initializeAppMetrica()
@@ -57,14 +67,8 @@ export function applyAppMetricaStatisticsPermission (): void {
 		return
 	}
 	try {
-		const maybeSet = (
-			mod as {
-				setStatisticsSending?: (enabled: boolean) => void
-			}
-		).setStatisticsSending
-		if (typeof maybeSet === 'function') {
-			maybeSet.call(mod, allowed)
-		}
+		mod.setDataSendingEnabled(allowed)
+		dataSendingEnabled = allowed
 	} catch {
 		// Best-effort — reporter still gates locally.
 	}
@@ -73,7 +77,7 @@ export function applyAppMetricaStatisticsPermission (): void {
 /** Activates AppMetrica once — non-blocking, never throws. Never logs the key. */
 export function initializeAppMetrica (): void {
 	if (!canSendStatistics()) {
-		statisticsSending = false
+		dataSendingEnabled = false
 		return
 	}
 	if (activated) {
@@ -95,7 +99,8 @@ export function initializeAppMetrica (): void {
 			advIdentifiersTracking: false,
 		})
 		activated = true
-		statisticsSending = true
+		mod.setDataSendingEnabled(true)
+		dataSendingEnabled = true
 	} catch {
 		// Analytics stays disabled when native module is missing.
 	}
@@ -112,7 +117,7 @@ export type AnalyticsReporter = {
 export function createAppMetricaReporter (): AnalyticsReporter {
 	return {
 		reportEvent: (eventName, attributes) => {
-			if (!canSendStatistics() || !statisticsSending) {
+			if (!canSendStatistics() || !dataSendingEnabled) {
 				return
 			}
 			if (!getAppMetricaApiKey()) {
@@ -135,14 +140,18 @@ export function createAppMetricaReporter (): AnalyticsReporter {
 	}
 }
 
-/** Whether the adapter currently allows sending (tests / diagnostics). */
 export function isAppMetricaStatisticsSendingForTests (): boolean {
-	return statisticsSending && canSendStatistics()
+	return dataSendingEnabled && canSendStatistics()
+}
+
+export function isAppMetricaActivatedForTests (): boolean {
+	return activated
 }
 
 /** Resets activation state — test helper. */
 export function resetAppMetricaForTests (): void {
 	cachedModule = undefined
+	testModule = undefined
 	activated = false
-	statisticsSending = false
+	dataSendingEnabled = false
 }

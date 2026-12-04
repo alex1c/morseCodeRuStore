@@ -12,6 +12,8 @@ export {
 	initializeAppMetrica,
 	applyAppMetricaStatisticsPermission,
 	isAppMetricaStatisticsSendingForTests,
+	isAppMetricaActivatedForTests,
+	__setAppMetricaModuleForTests,
 	resetAppMetricaForTests,
 } from './appMetricaAdapter'
 export {

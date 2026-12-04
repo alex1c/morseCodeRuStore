@@ -1,67 +1,80 @@
 /**
- * Banner impression dedupe scoped to one loaded creative + generation ownership.
+ * Banner impression dedupe with explicit owner tokens (R1.2).
  *
- * SDK sticky banners may refresh on the same requestKey: each onAdLoaded for
- * the active key opens a new impression window. Stale callbacks from older
- * request generations are rejected and never mutate gate state.
+ * Each native BannerView captures an owner { requestKey, instanceId, epoch }
+ * at mount. Callbacks must pass that captured owner — never re-read a live ref
+ * and compare it to itself.
+ *
+ * reset()/invalidate() bump epoch so old owners can never reclaim gate state.
+ * Same owner refresh (SDK-managed) reopens the impression window.
  */
 
+export type BannerCallbackOwner = {
+	requestKey: number
+	instanceId: number
+	epoch: number
+}
+
 export type BannerImpressionGate = {
-	/**
-	 * Call from onAdLoaded for the active requestKey.
-	 * Returns false when the callback is stale (older generation).
-	 */
-	onLoaded: (requestKey: number) => boolean
-	/**
-	 * Call from onAdFailedToLoad. Returns false for stale generations.
-	 */
-	onFailed: (requestKey: number) => boolean
-	/**
-	 * Call from onAdImpression. Returns true when a new analytics event
-	 * should be emitted.
-	 */
-	onImpression: (requestKey: number) => boolean
-	/** Invalidate all ownership (unmount / remount / blur dispose). */
+	/** Allocate a new native-instance owner for the given requestKey. */
+	createOwner: (requestKey: number) => BannerCallbackOwner
+	onLoaded: (owner: BannerCallbackOwner) => boolean
+	onFailed: (owner: BannerCallbackOwner) => boolean
+	onImpression: (owner: BannerCallbackOwner) => boolean
 	invalidate: (reason?: string) => void
 	reset: () => void
-	/** Highest requestKey accepted as owner so far. */
-	getActiveRequestKey: () => number | null
+	getActiveOwner: () => BannerCallbackOwner | null
 }
 
 export function createBannerImpressionGate (): BannerImpressionGate {
-	let activeRequestKey: number | null = null
+	let epoch = 1
+	let nextInstanceId = 1
+	let active: BannerCallbackOwner | null = null
 	let impressedForActiveLoad = false
-	let invalidated = false
+
+	const isCurrentEpoch = (owner: BannerCallbackOwner): boolean =>
+		owner.epoch === epoch
 
 	return {
-		onLoaded (requestKey) {
-			if (invalidated) {
+		createOwner (requestKey) {
+			return {
+				requestKey,
+				instanceId: nextInstanceId++,
+				epoch,
+			}
+		},
+
+		onLoaded (owner) {
+			if (!isCurrentEpoch(owner)) {
 				return false
 			}
-			// Never accept an older generation after a newer owner exists.
-			if (activeRequestKey != null && requestKey < activeRequestKey) {
+			if (active != null && owner.instanceId < active.instanceId) {
 				return false
 			}
-			activeRequestKey = requestKey
+			active = owner
 			impressedForActiveLoad = false
 			return true
 		},
 
-		onFailed (requestKey) {
-			if (invalidated) {
+		onFailed (owner) {
+			if (!isCurrentEpoch(owner)) {
 				return false
 			}
-			if (activeRequestKey != null && requestKey < activeRequestKey) {
+			if (active != null && owner.instanceId < active.instanceId) {
 				return false
 			}
-			return activeRequestKey == null || requestKey === activeRequestKey
+			return active == null || active.instanceId === owner.instanceId
 		},
 
-		onImpression (requestKey) {
-			if (invalidated) {
+		onImpression (owner) {
+			if (!isCurrentEpoch(owner)) {
 				return false
 			}
-			if (activeRequestKey == null || requestKey !== activeRequestKey) {
+			if (
+				active == null ||
+				active.instanceId !== owner.instanceId ||
+				active.requestKey !== owner.requestKey
+			) {
 				return false
 			}
 			if (impressedForActiveLoad) {
@@ -72,17 +85,17 @@ export function createBannerImpressionGate (): BannerImpressionGate {
 		},
 
 		invalidate () {
-			invalidated = true
-			activeRequestKey = null
+			epoch += 1
+			active = null
 			impressedForActiveLoad = false
 		},
 
 		reset () {
-			invalidated = false
-			activeRequestKey = null
+			epoch += 1
+			active = null
 			impressedForActiveLoad = false
 		},
 
-		getActiveRequestKey: () => activeRequestKey,
+		getActiveOwner: () => active,
 	}
 }

@@ -1,9 +1,9 @@
 /**
- * Focus-session policy for sticky banner loads.
+ * Focus-session policy for sticky banner loads (R1.2).
  *
- * Critical invariant: a failure while focused must NOT schedule another
- * request until a real blur → focus cycle. React Navigation can re-run
- * focus effects when callback identities change; those must be no-ops.
+ * - Blur unmounts native BannerView → next focus must reload when allowed.
+ * - Failure does NOT get a free blur→focus retry (retry budget owns that).
+ * - Timed retries go through prepareTimedRetry only.
  */
 
 export type BannerFocusPlan = {
@@ -18,13 +18,11 @@ export type BannerFocusPlan = {
 export type BannerFocusSession = {
 	onFocus: () => BannerFocusPlan
 	onBlur: () => void
+	/** Mark that native view was released (blur unmount). */
+	markNativeReleased: () => void
 	markLoadStarted: () => boolean
 	markLoadSucceeded: () => void
 	markLoadFailed: () => void
-	/**
-	 * Bounded timer retry while still focused (Yandex-limited).
-	 * Bumps requestKey and re-opens exactly one load attempt.
-	 */
 	prepareTimedRetry: () => BannerFocusPlan | null
 	dispose: () => void
 	canStartLoad: () => boolean
@@ -35,21 +33,16 @@ export type BannerFocusSession = {
 	hasFailed: () => boolean
 }
 
-/**
- * Create an isolated focus/load session controller (one per BannerAdSlot).
- */
 export function createBannerFocusSession (): BannerFocusSession {
 	let focused = false
 	let failed = false
 	let disposed = false
 	let requestKey = 0
 	let loadStartCount = 0
-	/** Tracks whether the current focus entry already opened a load attempt. */
 	let loadStartedThisFocus = false
 	/**
-	 * True until the first successful size/ad path completes, or after a
-	 * blur→focus retry clears a failure. Returning to a tab after success
-	 * reuses React state / remounts BannerView without a new stickySize call.
+	 * True when a load is needed because native view is absent or never loaded.
+	 * After success + blur (native released), this becomes true again.
 	 */
 	let needsLoad = true
 
@@ -63,7 +56,6 @@ export function createBannerFocusSession (): BannerFocusSession {
 				}
 			}
 
-			// Spurious re-entry while already focused (callback identity churn).
 			if (focused) {
 				return {
 					shouldStartLoad: false,
@@ -73,20 +65,22 @@ export function createBannerFocusSession (): BannerFocusSession {
 			}
 
 			focused = true
-			let retriedAfterBlur = false
 
+			// Failed state: do not free-retry on focus — budgeted timer owns retries.
 			if (failed) {
-				// Real blur → focus after a failure: allow exactly one retry.
-				failed = false
-				requestKey += 1
-				loadStartedThisFocus = false
-				needsLoad = true
-				retriedAfterBlur = true
+				return {
+					shouldStartLoad: false,
+					requestKey,
+					retriedAfterBlur: false,
+				}
 			}
 
-			const shouldStartLoad =
-				needsLoad && !failed && !loadStartedThisFocus
-			return { shouldStartLoad, requestKey, retriedAfterBlur }
+			const shouldStartLoad = needsLoad && !loadStartedThisFocus
+			return {
+				shouldStartLoad,
+				requestKey,
+				retriedAfterBlur: false,
+			}
 		},
 
 		onBlur (): void {
@@ -94,8 +88,17 @@ export function createBannerFocusSession (): BannerFocusSession {
 				return
 			}
 			focused = false
-			// Keep `failed` / `needsLoad` so the next real focus can decide.
 			loadStartedThisFocus = false
+		},
+
+		markNativeReleased (): void {
+			if (disposed) {
+				return
+			}
+			// Native BannerView gone — must reload on next eligible focus.
+			if (!failed) {
+				needsLoad = true
+			}
 		},
 
 		markLoadStarted (): boolean {

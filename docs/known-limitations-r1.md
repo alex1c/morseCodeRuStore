@@ -1,16 +1,18 @@
-# Known limitations — Phase R1.1
+# Known limitations — Phase R1.2
 
-## Confirmed / documented
+## Code vs physical QA
 
-- No physical device QA executed in this coding phase. Native Yandex 8.7.0 fullscreen terminal callbacks and sticky refresh must be verified on device.
-- Missing terminal callback recovery marks the interstitial store **unsafe** and blocks further shows; it does **not** auto-dismiss a native fullscreen or safely resume product UX under an open ad.
-- Mock native bridge in Jest is not proof of physical SDK behavior.
-- Standalone QA APK script is fail-fast; artifact not produced in R1.1.
-- AppMetrica/РСЯ post-release comparison pending owner dashboards after publish.
-- Google Play ad units / regional policy not configured.
-- Expo package drift (11 packages behind `expo install --check`) and 2 extraneous packages (`@img/sharp-wasm32`, `tslib`) are **baseline environment** issues — not updated in R1.1.
-- Course alphabet coverage gaps unchanged (R2).
+- Missing terminal recovery is verified in Jest with mock ads. **Physical device** must confirm: real open fullscreen, system-dismiss without callback, and late SDK dismiss after app-side timeout.
+- Banner refocus is proven via `bannerFocusSession` + BannerAdSlot ownership rules. Full React Navigation dual-screen BannerView count should be confirmed on device.
+- Mock native bridge ≠ physical Yandex SDK.
 
-## Banner request semantics
+## Documented contracts (not bugs)
 
-App-level `BANNER_REQUESTED` counts stickySize / remount requests. SDK-managed same-instance refreshes are not separately counted as app requests.
+- Unsafe fullscreen blocks further interstitials until matching terminal recovery or process restart — training is not permanently disabled by policy, but interstitial shows stay blocked while unsafe.
+- Cancelled opportunities never auto-continue after late terminal.
+- App-level `BANNER_REQUESTED` ≠ every SDK-managed refresh.
+- Expo package drift (11 packages) and 2 extraneous npm packages remain baseline — not updated in R1.2.
+
+## Artifact gate
+
+Post-build AAB identity validation is specified; production AAB not built in this phase.

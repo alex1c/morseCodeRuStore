@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { BannerCallbackOwner } from './bannerImpressionGate'
 import {
 	AppState,
 	Dimensions,
@@ -171,10 +172,11 @@ export function BannerAdSlot ({
 				placement,
 				outcome: 'focus',
 			})
-			// Mount native view only while focused.
+			// Resume budgeted retry if it was paused while away / backgrounded.
+			retryRef.current.resume()
 			setNativeMounted(true)
-			if (plan.retriedAfterBlur) {
-				// Focus retry after failure does not reset lifetime budget.
+			if (plan.shouldStartLoad) {
+				// Fresh focus load after native release (success→blur→focus).
 				impressionGateRef.current.reset()
 				requestedKeyRef.current = null
 				instanceGenRef.current += 1
@@ -182,14 +184,13 @@ export function BannerAdSlot ({
 				setLoaded(false)
 				setAdSize(null)
 				setRequestKey(plan.requestKey)
-			}
-			if (plan.shouldStartLoad) {
 				setFocusEpoch((value) => value + 1)
 			}
 			return () => {
-				// Unmount native BannerView on blur — do not reset retry budget.
-				cancelPendingRetryTimer()
+				// Pause retry (keep budget); release native ownership.
+				retryRef.current.pause()
 				sessionRef.current.onBlur()
+				sessionRef.current.markNativeReleased()
 				setNativeMounted(false)
 				setAdSize(null)
 				instanceGenRef.current += 1
@@ -201,7 +202,7 @@ export function BannerAdSlot ({
 					outcome: 'blur',
 				})
 			}
-		}, [cancelPendingRetryTimer, placement]),
+		}, [placement]),
 	)
 
 	useEffect(() => {
@@ -285,6 +286,8 @@ export function BannerAdSlot ({
 				) {
 					return
 				}
+				bannerOwnerRef.current =
+					impressionGateRef.current.createOwner(key)
 				setAdSize(size)
 				setRequestKey(key)
 			})
@@ -322,17 +325,15 @@ export function BannerAdSlot ({
 		unitId,
 	])
 
+	/** Captured at native mount decision time — handlers close over this ref. */
+	const bannerOwnerRef = useRef<BannerCallbackOwner | null>(null)
+
 	const handleLoaded = useCallback(() => {
-		const key = requestKey
-		const generation = instanceGenRef.current
-		if (!impressionGateRef.current.onLoaded(key)) {
-			return
-		}
-		if (generation !== instanceGenRef.current) {
+		const owner = bannerOwnerRef.current
+		if (!owner || !impressionGateRef.current.onLoaded(owner)) {
 			return
 		}
 		sessionRef.current.markLoadSucceeded()
-		// Success resets lifetime retry budget for this slot.
 		retryRef.current.resetAttempts()
 		setLoaded(true)
 		setFailed(false)
@@ -348,12 +349,12 @@ export function BannerAdSlot ({
 			placement,
 			outcome: 'loaded',
 		})
-	}, [placement, requestKey])
+	}, [placement])
 
 	const handleFailed = useCallback(
 		(event: unknown) => {
-			const key = requestKey
-			if (!impressionGateRef.current.onFailed(key)) {
+			const owner = bannerOwnerRef.current
+			if (!owner || !impressionGateRef.current.onFailed(owner)) {
 				return
 			}
 			sessionRef.current.markLoadFailed()
@@ -377,12 +378,12 @@ export function BannerAdSlot ({
 			}
 			scheduleBoundedRetry()
 		},
-		[placement, requestKey, scheduleBoundedRetry],
+		[placement, scheduleBoundedRetry],
 	)
 
 	const handleImpression = useCallback(() => {
-		const key = requestKey
-		if (!impressionGateRef.current.onImpression(key)) {
+		const owner = bannerOwnerRef.current
+		if (!owner || !impressionGateRef.current.onImpression(owner)) {
 			return
 		}
 		trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_IMPRESSION, {
@@ -397,7 +398,7 @@ export function BannerAdSlot ({
 			placement,
 			outcome: 'impressed',
 		})
-	}, [placement, requestKey])
+	}, [placement])
 
 	// Focus-only native ownership: blurred screens must not keep BannerView.
 	if (

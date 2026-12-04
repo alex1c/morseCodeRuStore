@@ -222,6 +222,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 	useEffect(() => {
 		const sub = AppState.addEventListener('change', (state) => {
 			if (state !== 'active') {
+				releaseKeyProtection()
 				applyMachine({ type: 'DISCARD_OPEN_PRESS' })
 				void getMorseAudioService().stopTone()
 			}
