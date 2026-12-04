@@ -1,23 +1,27 @@
 /**
- * Ads feature barrel (Phase 11).
+ * Ads feature barrel — re-exports Phase R1 `src/ads` surface.
+ * Keeps historical import paths working.
  */
 
-export { AdBanner } from '@/src/components/ads/AdBanner'
-export { goHomeAfterResult } from './goHomeAfterResult'
 export {
+	AdsProvider,
+	useAds,
+	BannerAdSlot,
+	evaluateInterstitialEligibility,
+	tryShowInterstitial,
 	countMeaningfulSessions,
-	hasShownInterstitialThisAppSession,
-	preloadInterstitial,
-	resetInterstitialBridgeForTests,
-	resetInterstitialSessionForTests,
-	setAdsEnabledForTests,
-	setInterstitialBridgeForTests,
-	setTrainingActive,
-	tryShowInterstitialBeforeHome,
-} from './interstitialController'
-export { isInterstitialEligible } from './interstitialPolicy'
-export {
-	getYandexAdsModule,
+	runAfterInterstitial,
+	useRunAfterInterstitial,
+	useAdsProtectedFlow,
+	useAdsProtectionFlag,
+	ADS_ELIGIBILITY_REASONS,
+	INTERSTITIAL_GLOBAL_COOLDOWN_MS,
+	INTERSTITIAL_MAX_PER_SESSION,
+	MIN_MEANINGFUL_SESSIONS_FOR_INTERSTITIAL,
 	initializeYandexAds,
 	resetYandexAdsModuleCache,
-} from './yandexAdsAdapter'
+	type InterstitialTrigger,
+} from '@/src/ads'
+
+/** @deprecated Use BannerAdSlot in Screen footer. */
+export { BannerAdSlot as AdBanner } from '@/src/ads'

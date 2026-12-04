@@ -25,7 +25,7 @@ import {
 	getSymbolById,
 	type LessonQuestionResult,
 } from '@/src/domain'
-import { setTrainingActive } from '@/src/features/ads'
+import { useAds } from '@/src/ads'
 import { createSymbolPlaybackController } from '@/src/features/playback'
 import { saveLessonResultAndProgress } from '@/src/features/learning/progress'
 import {
@@ -48,6 +48,7 @@ type Stage = 'intro' | 'quiz'
 
 export function LessonScreen ({ navigation }: Props) {
 	const { colors } = useTheme()
+	const { setTrainingActive, setAudioActive } = useAds()
 	const [loading, setLoading] = useState(true)
 	const [stage, setStage] = useState<Stage>('intro')
 	const [introIndex, setIntroIndex] = useState(0)
@@ -118,9 +119,10 @@ export function LessonScreen ({ navigation }: Props) {
 			return () => {
 				active = false
 				setTrainingActive(false)
+				setAudioActive(false)
 				void playbackRef.current.stop()
 			}
-		}, []),
+		}, [setAudioActive, setTrainingActive]),
 	)
 
 	const lesson = getLessonById(lessonId)

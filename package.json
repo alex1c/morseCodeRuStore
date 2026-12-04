@@ -24,7 +24,7 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-svg": "15.15.4",
-    "yandex-mobile-ads": "^8.4.0"
+    "yandex-mobile-ads": "8.7.0"
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",
@@ -47,7 +47,8 @@
     "lint": "eslint .",
     "doctor": "npx expo-doctor",
     "validate:screenshots": "node scripts/validate-screenshots.cjs",
-    "prepare:icons": "node scripts/prepare-release-icons.cjs"
+    "prepare:icons": "node scripts/prepare-release-icons.cjs",
+    "validate:release": "node scripts/validate-release-config.cjs"
   },
   "private": true
 }

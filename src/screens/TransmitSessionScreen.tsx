@@ -34,7 +34,7 @@ import {
 	sequenceToPattern,
 	timingSummaryLabelRu,
 } from '@/src/domain'
-import { setTrainingActive } from '@/src/features/ads'
+import { useAds } from '@/src/ads'
 import { getMorseAudioService } from '@/src/features/morseAudio'
 import { createSymbolPlaybackController } from '@/src/features/playback'
 import {
@@ -65,6 +65,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'TransmitSession'>
 
 export function TransmitSessionScreen ({ navigation, route }: Props) {
 	const { colors } = useTheme()
+	const { setTrainingActive, setAudioActive } = useAds()
 	const [settings] = useState<TransmitSettings>(route.params.settings)
 	const [ctx, setCtx] = useState<TransmitMachineContext>(
 		createInitialTransmitContext(),
@@ -203,10 +204,11 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 			setTrainingActive(true)
 			return () => {
 				setTrainingActive(false)
+				setAudioActive(false)
 				applyMachine({ type: 'DISCARD_OPEN_PRESS' })
 				void stopAudio()
 			}
-		}, [applyMachine, stopAudio]),
+		}, [applyMachine, setAudioActive, setTrainingActive, stopAudio]),
 	)
 
 	useEffect(() => {

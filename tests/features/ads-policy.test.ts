@@ -1,81 +1,30 @@
 /**
- * Interstitial eligibility policy — Phase 11 rules.
+ * Legacy path — policy now lives in src/ads session policy (Phase R1).
  */
 
-import { MIN_MEANINGFUL_SESSIONS_FOR_INTERSTITIAL } from '@/src/config/ads'
-import { isInterstitialEligible } from '@/src/features/ads'
+import {
+	ADS_ELIGIBILITY_REASONS,
+	createAdsSessionState,
+	evaluateInterstitialEligibility,
+} from '@/src/ads'
 
-function base (
-	overrides: Partial<Parameters<typeof isInterstitialEligible>[0]> = {},
-) {
-	return {
-		onboardingCompleted: true,
-		meaningfulSessionCount: MIN_MEANINGFUL_SESSIONS_FOR_INTERSTITIAL,
-		shownThisAppSession: false,
-		adReady: true,
-		adsEnabled: true,
-		isDailyFirstCompletionToday: false,
-		isTrainingActive: false,
-		...overrides,
-	}
-}
-
-describe('interstitial policy', () => {
-	test('eligible when all gates pass', () => {
-		expect(isInterstitialEligible(base())).toBe(true)
-	})
-
-	test('excludes first sessions below min meaningful count', () => {
+describe('interstitial policy (compat)', () => {
+	test('delegates to R1 session policy', () => {
+		const state = {
+			...createAdsSessionState({ isFirstLaunchSession: false }),
+			meaningfulSessionCount: 2,
+		}
+		expect(evaluateInterstitialEligibility(state, 'result_home')).toEqual({
+			allowed: true,
+		})
 		expect(
-			isInterstitialEligible(
-				base({ meaningfulSessionCount: 0 }),
+			evaluateInterstitialEligibility(
+				{ ...state, meaningfulSessionCount: 0 },
+				'result_home',
 			),
-		).toBe(false)
-		expect(
-			isInterstitialEligible(
-				base({ meaningfulSessionCount: 1 }),
-			),
-		).toBe(false)
-	})
-
-	test('enforces in-memory session cap', () => {
-		expect(
-			isInterstitialEligible(
-				base({ shownThisAppSession: true }),
-			),
-		).toBe(false)
-	})
-
-	test('excludes daily first-completion Home path', () => {
-		expect(
-			isInterstitialEligible(
-				base({ isDailyFirstCompletionToday: true }),
-			),
-		).toBe(false)
-	})
-
-	test('excludes when ads disabled', () => {
-		expect(
-			isInterstitialEligible(base({ adsEnabled: false })),
-		).toBe(false)
-	})
-
-	test('excludes when ad not ready', () => {
-		expect(
-			isInterstitialEligible(base({ adReady: false })),
-		).toBe(false)
-	})
-
-	test('excludes during onboarding and active training', () => {
-		expect(
-			isInterstitialEligible(
-				base({ onboardingCompleted: false }),
-			),
-		).toBe(false)
-		expect(
-			isInterstitialEligible(
-				base({ isTrainingActive: true }),
-			),
-		).toBe(false)
+		).toEqual({
+			allowed: false,
+			reason: ADS_ELIGIBILITY_REASONS.FIRST_TRAINING_PROTECTED,
+		})
 	})
 })

@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { useFocusEffect } from '@react-navigation/native'
 
+import { BannerAdSlot } from '@/src/ads'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import { getSymbolById, sequenceToPattern } from '@/src/domain'
@@ -122,7 +123,7 @@ export function TransmitScreen ({ navigation }: Props) {
 	}
 
 	return (
-		<Screen contentStyle={styles.content}>
+		<Screen footer={<BannerAdSlot placement="transmit_setup" />} includeBottomSafeArea={false} contentStyle={styles.content}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Передача
 			</Text>

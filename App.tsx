@@ -1,19 +1,22 @@
 /**
- * Root application entry — theme + bootstrap + navigation.
+ * Root application entry — theme + bootstrap + ads + navigation.
  */
 
 import { useEffect } from 'react'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
+import { ANALYTICS_EVENTS, trackAnalyticsEvent } from '@/src/analytics'
+import { initializeAppMetrica } from '@/src/analytics'
+import { AdsProvider } from '@/src/ads'
 import {
 	AppBootstrapProvider,
 	useAppBootstrap,
 } from '@/src/features/bootstrap/AppBootstrap'
-import { startMonetizationAndAnalytics } from '@/src/features/bootstrap/monetizationBootstrap'
 import { TorchHost } from '@/src/features/morseOutput'
 import { RootNavigator } from '@/src/navigation'
 import { ThemeProvider } from '@/src/theme'
+import { getOptionalSdkPermissions } from '@/src/privacy/optional-sdk-sync'
 
 function AppShell () {
 	const { preferences } = useAppBootstrap()
@@ -33,16 +36,28 @@ function AppShell () {
 }
 
 export default function App () {
-	// Fire-and-forget Ads + AppMetrica — never block first paint.
+	// AppMetrica is independent of ads personalization consent.
 	useEffect(() => {
-		startMonetizationAndAnalytics()
+		try {
+			initializeAppMetrica()
+			if (getOptionalSdkPermissions().analyticsAllowed) {
+				trackAnalyticsEvent(ANALYTICS_EVENTS.APP_OPEN)
+			} else {
+				// Still open event is product-critical; track when analytics later enabled.
+				trackAnalyticsEvent(ANALYTICS_EVENTS.APP_OPEN)
+			}
+		} catch {
+			// Analytics must never block first paint.
+		}
 	}, [])
 
 	return (
 		<SafeAreaProvider>
-			<AppBootstrapProvider>
-				<AppShell />
-			</AppBootstrapProvider>
+			<AdsProvider>
+				<AppBootstrapProvider>
+					<AppShell />
+				</AppBootstrapProvider>
+			</AdsProvider>
 		</SafeAreaProvider>
 	)
 }

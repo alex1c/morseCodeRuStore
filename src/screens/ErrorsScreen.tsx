@@ -21,7 +21,7 @@ import {
 	buildPairTrainingPlan,
 	selectWeakSymbolPool,
 } from '@/src/domain'
-import { AdBanner } from '@/src/features/ads'
+import { BannerAdSlot } from '@/src/ads'
 import {
 	adaptiveLaunchCooldown,
 	buildReceiveLaunch,
@@ -175,7 +175,7 @@ export function ErrorsScreen ({ navigation }: Props) {
 
 	if (!enough) {
 		return (
-			<Screen>
+			<Screen footer={<BannerAdSlot placement="errors" />} includeBottomSafeArea={false}>
 				<Text style={[styles.title, { color: colors.textPrimary }]}>
 					Мои ошибки
 				</Text>
@@ -189,13 +189,16 @@ export function ErrorsScreen ({ navigation }: Props) {
 						onPress={() => navigation.navigate('Receive')}
 					/>
 				</SurfaceCard>
-				<AdBanner placement="errors" />
 			</Screen>
 		)
 	}
 
 	return (
-		<Screen contentStyle={styles.content}>
+		<Screen
+			footer={<BannerAdSlot placement="errors" />}
+			includeBottomSafeArea={false}
+			contentStyle={styles.content}
+		>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Мои ошибки
 			</Text>
@@ -300,8 +303,6 @@ export function ErrorsScreen ({ navigation }: Props) {
 					onPress={startAdaptive}
 				/>
 			</SurfaceCard>
-
-			<AdBanner placement="errors" />
 		</Screen>
 	)
 }

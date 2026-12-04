@@ -41,4 +41,9 @@ describe('ads config', () => {
 		expect(snapshot.banner).toBe(PRODUCTION_AD_UNITS.banner)
 		expect(snapshot.interstitial).toBe(PRODUCTION_AD_UNITS.interstitial)
 	})
+
+	test('dev/QA path uses demo units', () => {
+		expect(getBannerAdUnitId(false)).toBe('demo-banner-yandex')
+		expect(getInterstitialAdUnitId(false)).toBe('demo-interstitial-yandex')
+	})
 })

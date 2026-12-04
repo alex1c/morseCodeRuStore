@@ -11,7 +11,7 @@ import {
 	ANALYTICS_EVENTS,
 	trackAnalyticsEvent,
 } from '@/src/analytics'
-import { AdBanner } from '@/src/features/ads'
+import { BannerAdSlot, useAds, useRunAfterInterstitial } from '@/src/ads'
 import { Screen } from '@/src/components/Screen'
 import {
 	AppButton,
@@ -61,6 +61,23 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Home'>
 export function HomeScreen ({ navigation }: Props) {
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
+	const { markMainReached } = useAds()
+	const runAfterAd = useRunAfterInterstitial()
+
+	useFocusEffect(
+		useCallback(() => {
+			void markMainReached()
+		}, [markMainReached]),
+	)
+
+	const goCalm = useCallback(
+		(route: keyof RootStackParamList) => {
+			runAfterAd('launch_threshold', () => {
+				navigation.navigate(route as never)
+			})
+		},
+		[navigation, runAfterAd],
+	)
 	const [lessonTitle, setLessonTitle] = useState('Урок 1')
 	const [knownCount, setKnownCount] = useState(0)
 	const [hasStarted, setHasStarted] = useState(false)
@@ -221,7 +238,11 @@ export function HomeScreen ({ navigation }: Props) {
 	const streakLabel = `Серия: ${streak?.current ?? 0} дней`
 
 	return (
-		<Screen contentStyle={styles.content}>
+		<Screen
+			contentStyle={styles.content}
+			footer={<BannerAdSlot placement="home" />}
+			includeBottomSafeArea={false}
+		>
 			<View style={styles.hero}>
 				<Text style={[styles.appName, { color: colors.textPrimary }]}>
 					{APP_DISPLAY_NAME}
@@ -458,36 +479,33 @@ export function HomeScreen ({ navigation }: Props) {
 			<SurfaceCard style={styles.secondaryCard}>
 				<SecondaryLink
 					label="Мои ошибки"
-					onPress={() => navigation.navigate('Errors')}
+					onPress={() => goCalm('Errors')}
 				/>
 				<SecondaryLink
 					label="Курс"
-					onPress={() => navigation.navigate('Course')}
+					onPress={() => goCalm('Course')}
 				/>
 				<SecondaryLink
 					label="Статистика"
-					onPress={() => navigation.navigate('Stats')}
+					onPress={() => goCalm('Stats')}
 				/>
 				<SecondaryLink
 					label="Переводчик"
-					onPress={() => navigation.navigate('Translator')}
+					onPress={() => goCalm('Translator')}
 				/>
 				<SecondaryLink
 					label="Справочник"
-					onPress={() => navigation.navigate('Reference')}
+					onPress={() => goCalm('Reference')}
 				/>
 				<SecondaryLink
 					label="Обучение"
-					onPress={() => navigation.navigate('Learning')}
+					onPress={() => goCalm('Learning')}
 				/>
 				<SecondaryLink
 					label="Настройки"
-					onPress={() => navigation.navigate('Settings')}
+					onPress={() => goCalm('Settings')}
 				/>
 			</SurfaceCard>
-
-			{/* Calm-screen banner — after primary + secondary content. */}
-			<AdBanner placement="home" />
 		</Screen>
 	)
 }

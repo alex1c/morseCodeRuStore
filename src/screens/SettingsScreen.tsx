@@ -30,7 +30,12 @@ import {
 	pickAndRestoreBackup,
 	resetProgressKeepingPreferences,
 } from '@/src/domain/backup'
-import { AdBanner } from '@/src/features/ads'
+import { BannerAdSlot, useAdsProtectedFlow } from '@/src/ads'
+import {
+	readRustoreAdsConsent,
+	setPersonalizationConsent,
+	type RustoreAdsConsentState,
+} from '@/src/privacy/rustore-ads-consent'
 import { useAppBootstrap } from '@/src/features/bootstrap/AppBootstrap'
 import type { RootStackParamList } from '@/src/navigation/types'
 import {
@@ -86,6 +91,10 @@ export function SettingsScreen ({ navigation }: Props) {
 	const [prefs, setPrefs] = useState<UserPreferences | null>(null)
 	const [busy, setBusy] = useState(false)
 	const [statusMessage, setStatusMessage] = useState<string | null>(null)
+	const [adsConsent, setAdsConsent] = useState<RustoreAdsConsentState | null>(
+		null,
+	)
+	useAdsProtectedFlow(busy)
 
 	const reload = useCallback(async () => {
 		const next = await getUserPreferences()
@@ -96,9 +105,13 @@ export function SettingsScreen ({ navigation }: Props) {
 		useCallback(() => {
 			let active = true
 			void (async () => {
-				const next = await getUserPreferences()
+				const [next, consent] = await Promise.all([
+					getUserPreferences(),
+					readRustoreAdsConsent(),
+				])
 				if (active) {
 					setPrefs(next)
+					setAdsConsent(consent)
 				}
 			})()
 			return () => {
@@ -238,7 +251,7 @@ export function SettingsScreen ({ navigation }: Props) {
 
 	if (!prefs) {
 		return (
-			<Screen>
+			<Screen footer={<BannerAdSlot placement="settings" />} includeBottomSafeArea={false}>
 				<Text style={[styles.title, { color: colors.textPrimary }]}>
 					Настройки
 				</Text>
@@ -506,7 +519,8 @@ export function SettingsScreen ({ navigation }: Props) {
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
 					Для показа рекламы и агрегированной технической/продуктовой
 					аналитики приложение использует сервисы Яндекса (рекламная
-					сеть и AppMetrica).
+					сеть и AppMetrica). Реклама может показываться и без
+					персонализации; отключение персонализации не отключает рекламу.
 				</Text>
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
 					• Аккаунт не требуется
@@ -517,6 +531,24 @@ export function SettingsScreen ({ navigation }: Props) {
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
 					• Текст переводчика не сохраняется
 				</Text>
+				<AppButton
+					label={
+						adsConsent?.yandexUserConsent
+							? 'Персонализация рекламы: вкл'
+							: 'Персонализация рекламы: выкл'
+					}
+					variant="secondary"
+					onPress={() => {
+						void (async () => {
+							const next = await setPersonalizationConsent(
+								!(adsConsent?.yandexUserConsent ?? false),
+							)
+							setAdsConsent(next)
+						})()
+					}}
+					style={styles.fullButton}
+					accessibilityLabel="Переключить персонализацию рекламы"
+				/>
 			</SurfaceCard>
 
 			{/* About */}
@@ -552,8 +584,6 @@ export function SettingsScreen ({ navigation }: Props) {
 					accessibilityLabel="Открыть сайт разработчика"
 				/>
 			</SurfaceCard>
-
-			<AdBanner placement="settings" />
 		</Screen>
 	)
 }

@@ -7,6 +7,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { useFocusEffect } from '@react-navigation/native'
 
+import { BannerAdSlot } from '@/src/ads'
 import { Screen } from '@/src/components/Screen'
 import { VisualMnemonicCard } from '@/src/components/mnemonic/VisualMnemonicCard'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
@@ -99,7 +100,7 @@ export function SymbolDetailScreen ({ navigation, route }: Props) {
 
 	if (!symbol) {
 		return (
-			<Screen>
+			<Screen footer={<BannerAdSlot placement="symbol_detail" />} includeBottomSafeArea={false}>
 				<Text style={{ color: colors.danger }}>Символ не найден.</Text>
 			</Screen>
 		)

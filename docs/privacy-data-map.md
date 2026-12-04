@@ -22,9 +22,13 @@ Stored on-device via AsyncStorage (or equivalent) unless noted:
 
 The Yandex Mobile Ads SDK may process technical and advertising-related data according to its own model (for example device/ad identifiers used by the SDK for ad delivery and measurement). Our app does not send Morse answers, translator text, or backup content to the ads SDK.
 
+Phase R1: `MobileAds.setUserConsent` reflects **personalization** only (`yandexUserConsent`), independent of ads availability. Location consent is always denied. Ads may still be requested when personalization is false.
+
+Local ads consent keys: `@morse/ads-consent-v1`, `@morse/ads-launch-counter-v1`, `@morse/ads-main-reached-v1`.
+
 ### AppMetrica
 
-AppMetrica receives **technical / aggregated product analytics** through our typed event layer (semantic event names + coarse allowlisted enums/buckets only). Location tracking and advertising-identifier tracking are disabled in our activation options where the SDK allows.
+AppMetrica receives **technical / aggregated product analytics** through our typed event layer (semantic event names + coarse allowlisted enums/buckets only), including Phase R1 advertising lifecycle events with allowlisted props. Location tracking and advertising-identifier tracking are disabled in our activation options where the SDK allows. Analytics purpose is independent of ad personalization.
 
 ## PUBLIC PRIVACY PAGE
 

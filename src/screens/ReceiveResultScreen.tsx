@@ -16,7 +16,7 @@ import {
 } from '@/src/analytics'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
-import { goHomeAfterResult } from '@/src/features/ads'
+import { BannerAdSlot, useRunAfterInterstitial } from '@/src/ads'
 import { getSymbolById } from '@/src/domain'
 import type { RootStackParamList } from '@/src/navigation/types'
 import { spacing, typography, useTheme } from '@/src/theme'
@@ -26,6 +26,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'ReceiveResult'>
 
 export function ReceiveResultScreen ({ navigation, route }: Props) {
 	const { colors } = useTheme()
+	const runAfterAd = useRunAfterInterstitial()
 	const { result, settings, symbolPool, weights, durationMs } = route.params
 
 	// Coarse receive completion — never send answers or Morse text.
@@ -129,7 +130,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 	}
 
 	return (
-		<Screen>
+		<Screen footer={<BannerAdSlot placement="receive_result" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Тренировка завершена
 			</Text>
@@ -181,32 +182,44 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 				{result.wrongItems.length > 0 ? (
 					<AppButton
 						label="Повторить ошибки"
-						onPress={retryErrors}
+						onPress={() => {
+							runAfterAd('result_retry', () => {
+								retryErrors()
+							})
+						}}
 					/>
 				) : null}
 				<AppButton
 					label="Ещё раз"
 					onPress={() => {
-						navigation.replace('ReceiveSession', {
-							settings,
-							symbolPool,
-							seed: wallTimeMs() % 1_000_000,
-							weights,
-							sessionSource: 'receive',
-							sessionStartedAtMs: wallTimeMs(),
+						runAfterAd('result_retry', () => {
+							navigation.replace('ReceiveSession', {
+								settings,
+								symbolPool,
+								seed: wallTimeMs() % 1_000_000,
+								weights,
+								sessionSource: 'receive',
+								sessionStartedAtMs: wallTimeMs(),
+							})
 						})
 					}}
 				/>
 				<AppButton
 					label="Изменить настройки"
 					variant="secondary"
-					onPress={() => navigation.navigate('Receive')}
+					onPress={() => {
+						runAfterAd('result_mode_switch', () => {
+							navigation.navigate('Receive')
+						})
+					}}
 				/>
 				<AppButton
 					label="На главный экран"
 					variant="secondary"
 					onPress={() => {
-						void goHomeAfterResult(navigation)
+						runAfterAd('result_home', () => {
+							navigation.navigate('Home')
+						})
 					}}
 				/>
 			</View>

@@ -19,7 +19,7 @@ import { Screen } from '@/src/components/Screen'
 import { VisualMnemonicCard } from '@/src/components/mnemonic/VisualMnemonicCard'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import { sequenceToPattern, type MorseSymbol } from '@/src/domain'
-import { AdBanner } from '@/src/features/ads'
+import { BannerAdSlot } from '@/src/ads'
 import { useAppBootstrap } from '@/src/features/bootstrap/AppBootstrap'
 import {
 	FLASHLIGHT_MAX_WPM,
@@ -208,7 +208,7 @@ export function ReferenceScreen () {
 	}
 
 	return (
-		<Screen contentStyle={styles.content}>
+		<Screen footer={<BannerAdSlot placement="reference" />} includeBottomSafeArea={false} contentStyle={styles.content}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Справочник
 			</Text>
@@ -471,8 +471,6 @@ export function ReferenceScreen () {
 					/>
 				</SurfaceCard>
 			) : null}
-
-			<AdBanner placement="reference" />
 		</Screen>
 	)
 }

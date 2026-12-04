@@ -2,7 +2,7 @@
  * First-run onboarding — short 3-step intro before the home screen.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 
@@ -20,6 +20,7 @@ import {
 } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
 import type { SelectedAlphabet } from '@/src/types'
+import { useAds } from '@/src/ads'
 import { useAppBootstrap } from '@/src/features/bootstrap/AppBootstrap'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Onboarding'>
@@ -58,9 +59,17 @@ const INTRO_BULLETS = [
 export function OnboardingScreen ({ navigation }: Props) {
 	const { colors } = useTheme()
 	const { refreshPreferences } = useAppBootstrap()
+	const { setOnboarding } = useAds()
 	const [step, setStep] = useState<OnboardingStep>(0)
 	const [selected, setSelected] = useState<SelectedAlphabet>('RU')
 	const [saving, setSaving] = useState(false)
+
+	useEffect(() => {
+		setOnboarding(true)
+		return () => {
+			setOnboarding(false)
+		}
+	}, [setOnboarding])
 
 	/**
 	 * Persist alphabet + onboardingCompleted, then leave onboarding.

@@ -19,7 +19,7 @@ import {
 	getSymbolById,
 	selectWeakSymbolPool,
 } from '@/src/domain'
-import { goHomeAfterResult } from '@/src/features/ads'
+import { BannerAdSlot, useRunAfterInterstitial } from '@/src/ads'
 import { buildDailyLaunch } from '@/src/features/daily'
 import {
 	adaptiveLaunchCooldown,
@@ -45,6 +45,7 @@ function formatDuration (ms: number): string {
 export function DailyResultScreen ({ navigation, route }: Props) {
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
+	const runAfterAd = useRunAfterInterstitial()
 	const { result, settings, durationMs, streak, planMixSummary } =
 		route.params
 
@@ -134,7 +135,7 @@ export function DailyResultScreen ({ navigation, route }: Props) {
 	}
 
 	return (
-		<Screen>
+		<Screen footer={<BannerAdSlot placement="daily_result" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Тренировка дня завершена
 			</Text>
@@ -182,24 +183,27 @@ export function DailyResultScreen ({ navigation, route }: Props) {
 				<AppButton
 					label="Повторить тренировку"
 					onPress={() => {
-						void restartDaily()
+						runAfterAd('daily_result_continue', () => {
+							void restartDaily()
+						})
 					}}
 				/>
 				<AppButton
 					label="Тренировать слабые"
 					variant="secondary"
 					onPress={() => {
-						void trainWeak()
+						runAfterAd('result_mode_switch', () => {
+							void trainWeak()
+						})
 					}}
 				/>
 				<AppButton
 					label="На главный"
 					variant="secondary"
 					onPress={() => {
-						// DailyResult is the first-completion reward moment —
-						// always exclude interstitial from this Home path.
-						void goHomeAfterResult(navigation, {
-							isDailyFirstCompletionToday: true,
+						// Daily is no longer unconditionally excluded (Phase R1).
+						runAfterAd('daily_result_continue', () => {
+							navigation.navigate('Home')
 						})
 					}}
 				/>

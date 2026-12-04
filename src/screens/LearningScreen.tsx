@@ -22,7 +22,7 @@ import {
 	type LearningActionRoute,
 	type LearningTopic,
 } from '@/src/domain'
-import { AdBanner } from '@/src/features/ads'
+import { BannerAdSlot } from '@/src/ads'
 import { getSharedMorseOutputController } from '@/src/features/morseOutput'
 import type { RootStackParamList } from '@/src/navigation/types'
 import { spacing, typography, useTheme } from '@/src/theme'
@@ -291,7 +291,7 @@ export function LearningScreen () {
 	}
 
 	return (
-		<Screen>
+		<Screen footer={<BannerAdSlot placement="learning" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Обучение
 			</Text>
@@ -383,8 +383,6 @@ export function LearningScreen () {
 					{playError}
 				</Text>
 			) : null}
-
-			<AdBanner placement="learning" />
 		</Screen>
 	)
 }

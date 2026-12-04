@@ -18,7 +18,7 @@ import { useFocusEffect } from '@react-navigation/native'
 import { ANALYTICS_EVENTS, trackAnalyticsEvent } from '@/src/analytics'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
-import { AdBanner } from '@/src/features/ads'
+import { BannerAdSlot } from '@/src/ads'
 import {
 	RECEIVE_SPACING_OPTIONS,
 	RECEIVE_TONE_MAX,
@@ -265,7 +265,7 @@ export function TranslatorScreen () {
 			: `Результат перевода: ${outputText || 'пусто'}`
 
 	return (
-		<Screen contentStyle={styles.content}>
+		<Screen footer={<BannerAdSlot placement="translator" />} includeBottomSafeArea={false} contentStyle={styles.content}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Переводчик
 			</Text>
@@ -643,8 +643,6 @@ export function TranslatorScreen () {
 					) : null}
 				</>
 			) : null}
-
-			<AdBanner placement="translator" />
 		</Screen>
 	)
 }

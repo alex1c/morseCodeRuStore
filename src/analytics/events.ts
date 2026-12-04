@@ -1,6 +1,7 @@
 /**
  * Typed analytics event names + allowlisted privacy-safe properties.
  * Never send user free text, answers, Morse content, backup paths, or weak symbols.
+ * Product event string values stay stable for AppMetrica historical comparability.
  */
 
 export const ANALYTICS_EVENTS = {
@@ -25,6 +26,29 @@ export const ANALYTICS_EVENTS = {
 	BACKUP_EXPORT_SUCCESS: 'backup_export_success',
 	BACKUP_RESTORE_SUCCESS: 'backup_restore_success',
 	BACKUP_RESTORE_FAILED: 'backup_restore_failed',
+	/** Phase R1 advertising lifecycle (ForestMusic stable names). */
+	SDK_INIT: 'sdk_init',
+	SDK_INIT_FAILED: 'sdk_init_failed',
+	AD_OPPORTUNITY: 'ad_opportunity',
+	AD_REQUEST: 'ad_request',
+	AD_LOADED: 'ad_loaded',
+	AD_IMPRESSION: 'ad_impression',
+	AD_NO_FILL: 'ad_no_fill',
+	AD_ERROR: 'ad_error',
+	INTERSTITIAL_SKIPPED: 'interstitial_skipped',
+	INTERSTITIAL_DISMISSED: 'interstitial_dismissed',
+	INTERSTITIAL_REQUESTED: 'interstitial_requested',
+	INTERSTITIAL_LOADED: 'interstitial_loaded',
+	INTERSTITIAL_SHOWN: 'interstitial_shown',
+	INTERSTITIAL_IMPRESSION: 'interstitial_impression',
+	INTERSTITIAL_FAILED: 'interstitial_failed',
+	BANNER_REQUESTED: 'banner_requested',
+	BANNER_LOADED: 'banner_loaded',
+	BANNER_LOAD_FAILED: 'banner_load_failed',
+	BANNER_IMPRESSION: 'banner_impression',
+	BANNER_RETRY: 'banner_retry',
+	BANNER_RETRY_EXHAUSTED: 'banner_retry_exhausted',
+	BANNER_LIFECYCLE: 'banner_lifecycle',
 } as const
 
 export type AnalyticsEventName =
@@ -47,6 +71,17 @@ export type SafeAnalyticsProps = {
 	accuracy_bucket?: string
 	rhythm_quality_bucket?: string
 	output_mode?: 'audio' | 'vibration' | 'flashlight'
+	/** Advertising allowlist (Phase R1). */
+	store?: 'rustore' | 'googleplay'
+	format?: 'banner' | 'interstitial' | 'sdk'
+	placement?: string
+	trigger?: string
+	outcome?: string
+	result?: string
+	reason?: string
+	error_bucket?: string
+	latency_bucket?: string
+	retry_attempt?: number
 }
 
 export const SAFE_ANALYTICS_PROP_KEYS = new Set<keyof SafeAnalyticsProps>([
@@ -61,6 +96,16 @@ export const SAFE_ANALYTICS_PROP_KEYS = new Set<keyof SafeAnalyticsProps>([
 	'accuracy_bucket',
 	'rhythm_quality_bucket',
 	'output_mode',
+	'store',
+	'format',
+	'placement',
+	'trigger',
+	'outcome',
+	'result',
+	'reason',
+	'error_bucket',
+	'latency_bucket',
+	'retry_attempt',
 ])
 
 /** Keys that must never appear in analytics payloads. */

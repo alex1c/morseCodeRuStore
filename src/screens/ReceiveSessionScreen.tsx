@@ -35,7 +35,7 @@ import {
 	type AlignmentResult,
 	type MorseElement,
 } from '@/src/domain'
-import { setTrainingActive } from '@/src/features/ads'
+import { useAds } from '@/src/ads'
 import { createSymbolPlaybackController } from '@/src/features/playback'
 import {
 	buildReceiveSessionSummary,
@@ -137,6 +137,7 @@ function AlignmentDiff ({
 
 export function ReceiveSessionScreen ({ navigation, route }: Props) {
 	const { colors } = useTheme()
+	const { setTrainingActive, setAudioActive } = useAds()
 	const [settings, setSettings] = useState<ReceiveSettings>(
 		route.params.settings,
 	)
@@ -487,11 +488,12 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 			const playback = playbackRef.current
 			return () => {
 				setTrainingActive(false)
+				setAudioActive(false)
 				clearAutoAdvance()
 				playGenerationRef.current += 1
 				void playback.stop()
 			}
-		}, [clearAutoAdvance]),
+		}, [clearAutoAdvance, setAudioActive, setTrainingActive]),
 	)
 
 	const question = currentQuestion(ctx)

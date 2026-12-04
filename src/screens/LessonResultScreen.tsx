@@ -9,10 +9,14 @@ import {
 	sanitizeLessonId,
 	trackAnalyticsEvent,
 } from '@/src/analytics'
+import { BannerAdSlot, useRunAfterInterstitial } from '@/src/ads'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
-import { goHomeAfterResult } from '@/src/features/ads'
-import { getLessonById, getSymbolById, LESSON_PASS_THRESHOLD_PERCENT } from '@/src/domain'
+import {
+	getLessonById,
+	getSymbolById,
+	LESSON_PASS_THRESHOLD_PERCENT,
+} from '@/src/domain'
 import type { RootStackParamList } from '@/src/navigation/types'
 import { spacing, typography, useTheme } from '@/src/theme'
 
@@ -20,6 +24,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'LessonResult'>
 
 export function LessonResultScreen ({ navigation, route }: Props) {
 	const { colors } = useTheme()
+	const runAfterAd = useRunAfterInterstitial()
 	const lesson = getLessonById(route.params.lessonId)
 	const weakChars = route.params.weakSymbolIds
 		.map((id) => getSymbolById(id)?.character ?? '?')
@@ -40,7 +45,10 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 	])
 
 	return (
-		<Screen>
+		<Screen
+			footer={<BannerAdSlot placement="lesson_result" />}
+			includeBottomSafeArea={false}
+		>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Урок завершён
 			</Text>
@@ -74,17 +82,27 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 				<AppButton
 					label="Повторить слабые символы"
 					variant="secondary"
-					onPress={() => navigation.replace('Lesson')}
+					onPress={() => {
+						runAfterAd('result_retry', () => {
+							navigation.replace('Lesson')
+						})
+					}}
 				/>
 				<AppButton
 					label="Следующий урок"
-					onPress={() => navigation.replace('Lesson')}
+					onPress={() => {
+						runAfterAd('result_next_lesson', () => {
+							navigation.replace('Lesson')
+						})
+					}}
 				/>
 				<AppButton
 					label="На главный экран"
 					variant="secondary"
 					onPress={() => {
-						void goHomeAfterResult(navigation)
+						runAfterAd('result_home', () => {
+							navigation.navigate('Home')
+						})
 					}}
 				/>
 			</View>

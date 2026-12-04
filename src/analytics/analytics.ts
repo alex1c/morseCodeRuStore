@@ -36,7 +36,8 @@ function isCoarseEnumValue (value: string): boolean {
 	if (/\s/.test(value)) {
 		return false
 	}
-	return /^[a-z0-9_-]+$/.test(value)
+	// Allow ForestMusic reason codes (UPPER_SNAKE) and coarse enums.
+	return /^[a-zA-Z0-9_-]+$/.test(value)
 }
 
 /** Strips unknown / forbidden keys and free-text values. */

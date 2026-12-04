@@ -16,7 +16,7 @@ import {
 } from '@/src/analytics'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
-import { goHomeAfterResult } from '@/src/features/ads'
+import { BannerAdSlot, useRunAfterInterstitial } from '@/src/ads'
 import {
 	getSymbolById,
 	timingSummaryLabelRu,
@@ -33,6 +33,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'TransmitResult'>
 
 export function TransmitResultScreen ({ navigation, route }: Props) {
 	const { colors } = useTheme()
+	const runAfterAd = useRunAfterInterstitial()
 	const { result, settings, symbolPool } = route.params
 
 	// Transmit completion — rhythm as coarse bucket, never raw key timings.
@@ -88,7 +89,7 @@ export function TransmitResultScreen ({ navigation, route }: Props) {
 	}
 
 	return (
-		<Screen>
+		<Screen footer={<BannerAdSlot placement="transmit_result" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Передача завершена
 			</Text>
@@ -117,10 +118,12 @@ export function TransmitResultScreen ({ navigation, route }: Props) {
 				<AppButton
 					label="Ещё раз"
 					onPress={() => {
-						navigation.replace('TransmitSession', {
-							settings,
-							symbolPool,
-							seed: wallTimeMs() % 1_000_000,
+						runAfterAd('result_retry', () => {
+							navigation.replace('TransmitSession', {
+								settings,
+								symbolPool,
+								seed: wallTimeMs() % 1_000_000,
+							})
 						})
 					}}
 				/>
@@ -129,20 +132,28 @@ export function TransmitResultScreen ({ navigation, route }: Props) {
 						label="Тренировать ошибки"
 						variant="secondary"
 						onPress={() => {
-							void retryErrors()
+							runAfterAd('result_retry', () => {
+								void retryErrors()
+							})
 						}}
 					/>
 				) : null}
 				<AppButton
 					label="Изменить настройки"
 					variant="secondary"
-					onPress={() => navigation.navigate('Transmit')}
+					onPress={() => {
+						runAfterAd('result_mode_switch', () => {
+							navigation.navigate('Transmit')
+						})
+					}}
 				/>
 				<AppButton
 					label="На главный экран"
 					variant="secondary"
 					onPress={() => {
-						void goHomeAfterResult(navigation)
+						runAfterAd('result_home', () => {
+							navigation.navigate('Home')
+						})
 					}}
 				/>
 			</View>

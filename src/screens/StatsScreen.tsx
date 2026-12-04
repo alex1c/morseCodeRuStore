@@ -10,7 +10,7 @@ import { useFocusEffect } from '@react-navigation/native'
 import { Screen } from '@/src/components/Screen'
 import { AccuracyChart } from '@/src/components/stats/AccuracyChart'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
-import { AdBanner } from '@/src/features/ads'
+import { BannerAdSlot } from '@/src/ads'
 import {
 	WEEKDAY_LABELS_RU,
 	addLocalDays,
@@ -266,7 +266,7 @@ export function StatsScreen ({ navigation }: Props) {
 
 	if (!loaded) {
 		return (
-			<Screen>
+			<Screen footer={<BannerAdSlot placement="stats" />} includeBottomSafeArea={false}>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
 					Загрузка…
 				</Text>
@@ -276,7 +276,11 @@ export function StatsScreen ({ navigation }: Props) {
 
 	if (isEmpty) {
 		return (
-			<Screen contentStyle={styles.content}>
+			<Screen
+				footer={<BannerAdSlot placement="stats" />}
+				includeBottomSafeArea={false}
+				contentStyle={styles.content}
+			>
 				<SurfaceCard style={styles.card}>
 					<Text style={[styles.title, { color: colors.textPrimary }]}>
 						Пока нет статистики
@@ -291,7 +295,6 @@ export function StatsScreen ({ navigation }: Props) {
 						style={styles.topGap}
 					/>
 				</SurfaceCard>
-				<AdBanner placement="stats" />
 			</Screen>
 		)
 	}
@@ -311,7 +314,11 @@ export function StatsScreen ({ navigation }: Props) {
 	const showBothCourses = preferences.selectedAlphabet === 'BOTH'
 
 	return (
-		<Screen contentStyle={styles.content}>
+		<Screen
+			footer={<BannerAdSlot placement="stats" />}
+			includeBottomSafeArea={false}
+			contentStyle={styles.content}
+		>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.section, { color: colors.accent }]}>
 					Сегодня
@@ -532,8 +539,6 @@ export function StatsScreen ({ navigation }: Props) {
 					))
 				)}
 			</SurfaceCard>
-
-			<AdBanner placement="stats" />
 		</Screen>
 	)
 }
