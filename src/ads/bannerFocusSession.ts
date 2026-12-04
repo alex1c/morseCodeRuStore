@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Focus-session policy for sticky banner loads.
  *
  * Critical invariant: a failure while focused must NOT schedule another

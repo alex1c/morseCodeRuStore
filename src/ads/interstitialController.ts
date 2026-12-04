@@ -1,15 +1,18 @@
 /**
- * Interstitial load/show controller — policy first, native second.
- * Failures never throw to product UI. Navigation continues regardless.
+ * Interstitial opportunity controller — policy first, ready-ad present second.
+ * Never loads from the network on the user navigation path.
  */
 
 import { getSessionHistory } from '@/src/storage'
 import type { SessionSource } from '@/src/domain/session-history'
 import { trackAnalyticsEvent, ANALYTICS_EVENTS } from '@/src/analytics'
 import { getActiveStoreId } from '@/src/config/active-store'
-import { resolveInterstitialUnitId } from '@/src/config/ads'
 import { getOptionalSdkPermissions } from '@/src/privacy/optional-sdk-sync'
 
+import {
+	type AdOpportunity,
+	isAdOpportunityLive,
+} from './adOpportunity'
 import {
 	consumeLaunchOpportunity,
 	evaluateInterstitialEligibility,
@@ -19,9 +22,13 @@ import {
 	type InterstitialTrigger,
 } from './adsSessionPolicy'
 import { ADS_ELIGIBILITY_REASONS } from './eligibilityReasons'
-import { normalizeAdErrorBucket, latencyBucketMs } from './errorBuckets'
-import { presentInterstitialWithLifecycle } from './interstitialLifecycle'
-import { loadYandexAds } from './yandexAdsNative'
+import {
+	isInterstitialReady,
+	isInterstitialShowUnsafe,
+	preloadInterstitialAd,
+	presentReadyInterstitial,
+} from './interstitialReadyStore'
+import { isPlaybackProtected } from './playbackProtection'
 
 const MEANINGFUL_SOURCES: SessionSource[] = [
 	'lesson',
@@ -32,7 +39,7 @@ const MEANINGFUL_SOURCES: SessionSource[] = [
 ]
 
 export type ShowInterstitialResult =
-	| { shown: true }
+	| { shown: true; missingTerminal?: boolean }
 	| { shown: false; reason: string }
 
 export function mergeInterstitialOutcome (
@@ -67,36 +74,88 @@ async function loadMeaningfulSessionCount (): Promise<number> {
 	}
 }
 
+function withAudioProtection (state: AdsSessionState): AdsSessionState {
+	if (state.isAudioActive || isPlaybackProtected()) {
+		return { ...state, isAudioActive: true }
+	}
+	return state
+}
+
 /**
- * Attempt to show one interstitial when policy allows.
- * Caller must merge returned state carefully with live session.
+ * Attempt to present a ready interstitial when policy allows.
+ * Never awaits network load. Not-ready → immediate skip + background preload.
  */
 export async function tryShowInterstitial (
 	state: AdsSessionState,
 	trigger: InterstitialTrigger,
 	options: {
 		now?: number
+		/** Test-only: inject present without native SDK. */
 		showNative?: (unitId: string) => Promise<void>
 		onAfterLoad?: () => void | Promise<void>
 		shouldAbort?: () => boolean
 		getCurrentState?: () => AdsSessionState
 		showInProgress?: boolean
 		sdkReady?: boolean
+		opportunity?: AdOpportunity | null
+		routeKey?: string | null
+		correlationId?: string
+		/** When false, do not start background preload on miss. */
+		kickPreloadOnMiss?: boolean
 	} = {},
 ): Promise<{ result: ShowInterstitialResult; state: AdsSessionState }> {
 	const now = options.now ?? Date.now()
 	const store = getActiveStoreId()
 	const permissions = getOptionalSdkPermissions()
+	const kickPreload = options.kickPreloadOnMiss !== false
 
 	const meaningful = await loadMeaningfulSessionCount()
-	let working = setMeaningfulSessionCount(state, meaningful)
+	let working = withAudioProtection(
+		setMeaningfulSessionCount(state, meaningful),
+	)
 
 	trackAnalyticsEvent(ANALYTICS_EVENTS.AD_OPPORTUNITY, {
 		store,
 		format: 'interstitial',
 		trigger,
 		outcome: 'evaluated',
+		result: options.correlationId,
 	})
+
+	const finishSkip = (
+		reason: string,
+		liveState: AdsSessionState,
+	): { result: ShowInterstitialResult; state: AdsSessionState } => {
+		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SKIPPED, {
+			store,
+			format: 'interstitial',
+			trigger,
+			outcome: reason,
+			reason,
+			result: options.correlationId,
+		})
+		if (kickPreload && reason === ADS_ELIGIBILITY_REASONS.AD_NOT_READY) {
+			preloadInterstitialAd()
+		}
+		const next =
+			trigger === 'launch_threshold'
+				? mergeInterstitialOutcome(
+					liveState,
+					consumeLaunchOpportunity(liveState),
+				)
+				: liveState
+		return {
+			result: { shown: false, reason },
+			state: setMeaningfulSessionCount(next, meaningful),
+		}
+	}
+
+	if (isInterstitialShowUnsafe()) {
+		return finishSkip(
+			ADS_ELIGIBILITY_REASONS.SHOW_IN_PROGRESS,
+			options.getCurrentState?.() ?? working,
+		)
+	}
 
 	const decision = evaluateInterstitialEligibility(working, trigger, now, {
 		adsAllowed: permissions.adsAllowed,
@@ -104,310 +163,109 @@ export async function tryShowInterstitial (
 		showInProgress: options.showInProgress,
 	})
 	if (!decision.allowed) {
-		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SKIPPED, {
-			store,
-			format: 'interstitial',
-			trigger,
-			outcome: decision.reason,
-			reason: decision.reason,
-		})
-		const live = options.getCurrentState?.() ?? working
-		const next =
-			trigger === 'launch_threshold'
-				? mergeInterstitialOutcome(live, consumeLaunchOpportunity(live))
-				: live
-		return {
-			result: { shown: false, reason: decision.reason },
-			state: setMeaningfulSessionCount(next, meaningful),
-		}
+		return finishSkip(
+			decision.reason,
+			options.getCurrentState?.() ?? working,
+		)
 	}
 
 	if (options.shouldAbort?.()) {
-		const live = options.getCurrentState?.() ?? working
-		return {
-			result: {
-				shown: false,
-				reason: ADS_ELIGIBILITY_REASONS.CONSENT_PENDING,
-			},
-			state:
-				trigger === 'launch_threshold'
-					? mergeInterstitialOutcome(
-						live,
-						consumeLaunchOpportunity(live),
-					)
-					: live,
-		}
+		return finishSkip(
+			ADS_ELIGIBILITY_REASONS.CONSENT_PENDING,
+			options.getCurrentState?.() ?? working,
+		)
 	}
 
-	const unitId = resolveInterstitialUnitId()
-	if (!unitId) {
-		trackAnalyticsEvent(ANALYTICS_EVENTS.AD_NO_FILL, {
-			store,
-			format: 'interstitial',
-			trigger,
-			outcome: ADS_ELIGIBILITY_REASONS.ADS_DISABLED,
-			reason: ADS_ELIGIBILITY_REASONS.ADS_DISABLED,
+	if (
+		options.opportunity &&
+		!isAdOpportunityLive(options.opportunity, {
+			routeKey: options.routeKey,
 		})
-		const live = options.getCurrentState?.() ?? working
-		return {
-			result: {
-				shown: false,
-				reason: ADS_ELIGIBILITY_REASONS.ADS_DISABLED,
-			},
-			state:
-				trigger === 'launch_threshold'
-					? mergeInterstitialOutcome(
-						live,
-						consumeLaunchOpportunity(live),
-					)
-					: live,
-		}
+	) {
+		return finishSkip(
+			'STALE_OPPORTUNITY',
+			options.getCurrentState?.() ?? working,
+		)
 	}
 
-	const requestStarted = Date.now()
-	trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_REQUESTED, {
-		store,
-		format: 'interstitial',
-		trigger,
-		outcome: 'requested',
-	})
-	trackAnalyticsEvent(ANALYTICS_EVENTS.AD_REQUEST, {
-		store,
-		format: 'interstitial',
-		trigger,
-		outcome: 'requested',
-	})
-
-	try {
-		if (options.showNative) {
-			await options.onAfterLoad?.()
-			const livePre = options.getCurrentState?.() ?? working
-			const recheck = evaluateInterstitialEligibility(
-				setMeaningfulSessionCount(livePre, meaningful),
-				trigger,
-				Date.now(),
-				{
-					adsAllowed: getOptionalSdkPermissions().adsAllowed,
-					sdkReady: options.sdkReady,
-					showInProgress: options.showInProgress,
-				},
-			)
-			if (!recheck.allowed) {
-				trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SKIPPED, {
-					store,
-					format: 'interstitial',
-					trigger,
-					outcome: recheck.reason,
-					reason: recheck.reason,
-				})
-				return {
-					result: { shown: false, reason: recheck.reason },
-					state:
-						trigger === 'launch_threshold'
-							? mergeInterstitialOutcome(
-								livePre,
-								consumeLaunchOpportunity(livePre),
-							)
-							: livePre,
-				}
-			}
-			await options.showNative(unitId)
-			const live = options.getCurrentState?.() ?? working
-			const shownState = markInterstitialShown(live, Date.now())
-			trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_IMPRESSION, {
-				store,
-				format: 'interstitial',
-				trigger,
-				outcome: 'impressed',
-				latency_bucket: latencyBucketMs(requestStarted),
-			})
-			return {
-				result: { shown: true },
-				state: shownState,
-			}
-		}
-
-		const sdk = loadYandexAds()
-		if (!sdk) {
-			trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
-				store,
-				format: 'interstitial',
-				trigger,
-				error_bucket: 'sdk_missing',
-				outcome: ADS_ELIGIBILITY_REASONS.SDK_NOT_READY,
-				reason: ADS_ELIGIBILITY_REASONS.SDK_NOT_READY,
-			})
-			const live = options.getCurrentState?.() ?? working
-			return {
-				result: {
-					shown: false,
-					reason: ADS_ELIGIBILITY_REASONS.SDK_NOT_READY,
-				},
-				state:
-					trigger === 'launch_threshold'
-						? mergeInterstitialOutcome(
-							live,
-							consumeLaunchOpportunity(live),
-						)
-						: live,
-			}
-		}
-
-		const loader = await sdk.InterstitialAdLoader.create()
-		const ad = await loader.loadAd({ adUnitId: unitId })
-		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_LOADED, {
-			store,
-			format: 'interstitial',
-			trigger,
-			outcome: 'loaded',
-			latency_bucket: latencyBucketMs(requestStarted),
-		})
-		trackAnalyticsEvent(ANALYTICS_EVENTS.AD_LOADED, {
-			store,
-			format: 'interstitial',
-			trigger,
-			outcome: 'loaded',
-			latency_bucket: latencyBucketMs(requestStarted),
-		})
-
+	// Test seam: injected showNative never loads — used by pure policy tests.
+	if (options.showNative) {
 		await options.onAfterLoad?.()
-
-		const livePreShow = options.getCurrentState?.() ?? working
+		const livePre = withAudioProtection(
+			options.getCurrentState?.() ?? working,
+		)
 		const recheck = evaluateInterstitialEligibility(
-			setMeaningfulSessionCount(livePreShow, meaningful),
+			setMeaningfulSessionCount(livePre, meaningful),
 			trigger,
 			Date.now(),
 			{
 				adsAllowed: getOptionalSdkPermissions().adsAllowed,
-				sdkReady: options.sdkReady !== false,
+				sdkReady: options.sdkReady,
 				showInProgress: options.showInProgress,
 			},
 		)
-		if (!recheck.allowed || options.shouldAbort?.()) {
-			const reason = !recheck.allowed
-				? recheck.reason
-				: ADS_ELIGIBILITY_REASONS.CONSENT_PENDING
-			trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SKIPPED, {
-				store,
-				format: 'interstitial',
-				trigger,
-				outcome: reason,
-				reason,
+		if (!recheck.allowed) {
+			return finishSkip(recheck.reason, livePre)
+		}
+		if (
+			options.opportunity &&
+			!isAdOpportunityLive(options.opportunity, {
+				routeKey: options.routeKey,
 			})
-			return {
-				result: { shown: false, reason },
-				state:
-					trigger === 'launch_threshold'
-						? mergeInterstitialOutcome(
-							livePreShow,
-							consumeLaunchOpportunity(livePreShow),
-						)
-						: livePreShow,
-			}
+		) {
+			return finishSkip('STALE_OPPORTUNITY', livePre)
 		}
-
-		const outcome = await presentInterstitialWithLifecycle(ad, {
-			onShown: () => {
-				trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_SHOWN, {
-					store,
-					format: 'interstitial',
-					trigger,
-					outcome: 'shown',
-				})
-			},
-			onImpression: () => {
-				trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_IMPRESSION, {
-					store,
-					format: 'interstitial',
-					trigger,
-					outcome: 'impressed',
-				})
-				trackAnalyticsEvent(ANALYTICS_EVENTS.AD_IMPRESSION, {
-					store,
-					format: 'interstitial',
-					trigger,
-					outcome: 'impressed',
-				})
-			},
-			onDismissed: () => {
-				trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_DISMISSED, {
-					store,
-					format: 'interstitial',
-					trigger,
-					outcome: 'dismissed',
-				})
-			},
-			onFailedToShow: (error) => {
-				trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
-					store,
-					format: 'interstitial',
-					trigger,
-					error_bucket: normalizeAdErrorBucket(error),
-					outcome: 'show_failed',
-				})
-			},
-		})
-
-		const live = options.getCurrentState?.() ?? working
-		if (outcome.kind === 'dismissed' && outcome.shown) {
-			return {
-				result: { shown: true },
-				state: markInterstitialShown(live, Date.now()),
-			}
-		}
-
-		return {
-			result: {
-				shown: false,
-				reason: ADS_ELIGIBILITY_REASONS.LOAD_FAILED,
-			},
-			state:
-				trigger === 'launch_threshold'
-					? mergeInterstitialOutcome(
-						live,
-						consumeLaunchOpportunity(live),
-					)
-					: live,
-		}
-	} catch (error) {
-		const bucket = normalizeAdErrorBucket(error)
-		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
-			store,
-			format: 'interstitial',
-			trigger,
-			error_bucket: bucket,
-			outcome: bucket === 'no_fill' ? 'no_fill' : 'load_failed',
-			reason: ADS_ELIGIBILITY_REASONS.LOAD_FAILED,
-		})
-		if (bucket === 'no_fill') {
-			trackAnalyticsEvent(ANALYTICS_EVENTS.AD_NO_FILL, {
-				store,
-				format: 'interstitial',
-				trigger,
-				outcome: 'no_fill',
-			})
-		} else {
-			trackAnalyticsEvent(ANALYTICS_EVENTS.AD_ERROR, {
-				store,
-				format: 'interstitial',
-				trigger,
-				error_bucket: bucket,
-				outcome: 'error',
-			})
-		}
+		await options.showNative('test-unit')
 		const live = options.getCurrentState?.() ?? working
 		return {
-			result: {
-				shown: false,
-				reason: ADS_ELIGIBILITY_REASONS.LOAD_FAILED,
-			},
-			state:
-				trigger === 'launch_threshold'
-					? mergeInterstitialOutcome(
-						live,
-						consumeLaunchOpportunity(live),
-					)
-					: live,
+			result: { shown: true },
+			state: markInterstitialShown(live, Date.now()),
 		}
 	}
+
+	if (!isInterstitialReady()) {
+		return finishSkip(
+			ADS_ELIGIBILITY_REASONS.AD_NOT_READY,
+			options.getCurrentState?.() ?? working,
+		)
+	}
+
+	const present = await presentReadyInterstitial({
+		isOpportunityLive: () => {
+			if (options.shouldAbort?.()) {
+				return false
+			}
+			if (!options.opportunity) {
+				return true
+			}
+			return isAdOpportunityLive(options.opportunity, {
+				routeKey: options.routeKey,
+			})
+		},
+		correlationId: options.correlationId,
+		trigger,
+	})
+
+	const live = options.getCurrentState?.() ?? working
+
+	if (present.kind === 'rejected') {
+		if (present.reason === ADS_ELIGIBILITY_REASONS.AD_NOT_READY) {
+			preloadInterstitialAd()
+		}
+		return finishSkip(present.reason, live)
+	}
+
+	// Conservative session-cap accounting for accepted fullscreen attempts,
+	// including missing-terminal (impression may never arrive).
+	if (present.countTowardSessionCap) {
+		return {
+			result: {
+				shown: true,
+				missingTerminal: present.missingTerminal,
+			},
+			state: markInterstitialShown(live, Date.now()),
+		}
+	}
+
+	return finishSkip(ADS_ELIGIBILITY_REASONS.LOAD_FAILED, live)
 }

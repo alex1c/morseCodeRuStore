@@ -1,30 +1,35 @@
-# Advertising analytics — Phase R1
+# Advertising analytics — Phase R1.1
 
-ForestMusic-stable event **string values** (AppMetrica):
+ForestMusic naming preserved. Privacy-safe props only (`store`, `format`, `placement`, `trigger`, `outcome`, `reason`, `error_bucket`, `latency_bucket`, `retry_attempt`, ephemeral `result` correlation id).
 
-| Constant | Event name |
-|----------|------------|
-| SDK_INIT | `sdk_init` |
-| SDK_INIT_FAILED | `sdk_init_failed` |
-| AD_OPPORTUNITY | `ad_opportunity` |
-| AD_REQUEST | `ad_request` |
-| AD_LOADED | `ad_loaded` |
-| AD_IMPRESSION | `ad_impression` |
-| AD_NO_FILL | `ad_no_fill` |
-| AD_ERROR | `ad_error` |
-| INTERSTITIAL_* | `interstitial_*` |
-| BANNER_* | `banner_*` |
-| BANNER_RETRY_EXHAUSTED | `banner_retry_exhausted` |
-| BANNER_LIFECYCLE | `banner_lifecycle` |
+## Event matrix
 
-## Allowlisted props
+| Event | Meaning |
+|-------|---------|
+| `sdk_init` / `sdk_init_failed` | SDK initialize outcome |
+| `ad_error` (`sdk_unavailable`) | Module missing / unavailable |
+| `ad_opportunity` | Opportunity evaluated |
+| `interstitial_requested` | Preload requested (background) |
+| `interstitial_loaded` | Preload ready |
+| `interstitial_failed` | Preload/show/missing_terminal failure |
+| `interstitial_skipped` | Eligibility / not ready / stale |
+| `interstitial_shown` | Show attempted / shown |
+| `interstitial_impression` | SDK impression |
+| `interstitial_dismissed` | SDK dismiss |
+| `ad_request` / `ad_loaded` / `ad_impression` / `ad_no_fill` | Format-agnostic mirrors |
+| `banner_requested` | **App-level** stickySize/remount (not every SDK refresh) |
+| `banner_loaded` / `banner_load_failed` / `banner_impression` | Banner lifecycle |
+| `banner_retry` / `banner_retry_exhausted` | Bounded retry |
+| `banner_lifecycle` | focus / blur / retry_resumed |
 
-`store`, `format`, `placement`, `trigger`, `outcome`, `result`, `reason`, `error_bucket`, `latency_bucket`, `retry_attempt` (+ existing product props).
+## Correlation
 
-## Impression rule
+`result` may carry ephemeral opportunity id (`ad-op-N`) — technical only, not a user id.
 
-Emit `*_impression` / `ad_impression` **only** from SDK impression callbacks, gated per creative load (`createBannerImpressionGate`). SDK-managed banner refresh opens a new load window via `onAdLoaded`.
+## Error normalization
 
-## Eligibility reasons
+`normalizeAdErrorBucket` reads `Error`, `{description}`, and Yandex `{nativeEvent:{error}}` shapes. Raw messages never sent.
 
-See `src/ads/eligibilityReasons.ts`. Reject events fire only for real opportunities (`ad_opportunity` → `interstitial_skipped`), not per React re-render.
+## Diagnostics goals
+
+From events, explain: SDK unavailable, not ready, eligibility reject, loaded-but-not-shown, native show attempt, real impression, placement/trigger, reload/retry/exhaustion.

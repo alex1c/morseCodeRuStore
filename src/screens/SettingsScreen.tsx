@@ -263,7 +263,7 @@ export function SettingsScreen ({ navigation }: Props) {
 	}
 
 	return (
-		<Screen>
+		<Screen footer={<BannerAdSlot placement="settings" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Настройки
 			</Text>

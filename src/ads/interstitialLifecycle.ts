@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Wait for real Yandex InterstitialAd lifecycle events.
  *
  * `show()` only invokes the native present call — it does NOT mean the ad was
@@ -89,7 +89,6 @@ export async function presentInterstitialWithLifecycle (
 		void ad.show().then(
 			() => {
 				// show() resolving only means the present call was accepted.
-				// Wait for dismiss / failed-to-show native events.
 			},
 			(error: unknown) => {
 				if (settled) {
@@ -100,4 +99,77 @@ export async function presentInterstitialWithLifecycle (
 			},
 		)
 	})
+}
+
+/**
+ * Attach listeners without calling show — for tests that drive callbacks manually
+ * after an external show() attempt.
+ */
+export function attachInterstitialLifecycle (
+	ad: InterstitialAdLike,
+	handlers: InterstitialLifecycleHandlers = {},
+): {
+	promise: Promise<InterstitialLifecycleOutcome>
+	markSettledFromOutside: () => void
+} {
+	let settled = false
+	let wasShown = false
+	let wasImpressed = false
+	let resolveFn!: (outcome: InterstitialLifecycleOutcome) => void
+
+	const promise = new Promise<InterstitialLifecycleOutcome>((resolve) => {
+		resolveFn = resolve
+	})
+
+	const finish = (outcome: InterstitialLifecycleOutcome) => {
+		if (settled) {
+			return
+		}
+		settled = true
+		resolveFn(outcome)
+	}
+
+	ad.onAdShown = () => {
+		if (settled || wasShown) {
+			return
+		}
+		wasShown = true
+		handlers.onShown?.()
+	}
+	ad.onAdImpression = () => {
+		if (settled || wasImpressed) {
+			return
+		}
+		wasImpressed = true
+		handlers.onImpression?.()
+	}
+	ad.onAdDismissed = () => {
+		if (settled) {
+			return
+		}
+		handlers.onDismissed?.()
+		finish({
+			kind: 'dismissed',
+			shown: true,
+			impressed: wasImpressed || wasShown,
+		})
+	}
+	ad.onAdFailedToShow = (error?: unknown) => {
+		if (settled) {
+			return
+		}
+		handlers.onFailedToShow?.(error)
+		finish({
+			kind: 'failed_to_show',
+			shown: false,
+			error: error ?? new Error('interstitial_failed_to_show'),
+		})
+	}
+
+	return {
+		promise,
+		markSettledFromOutside: () => {
+			settled = true
+		},
+	}
 }

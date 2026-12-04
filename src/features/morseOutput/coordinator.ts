@@ -18,6 +18,8 @@ import {
 } from './pattern'
 import { getTorchDriver } from './torchDriver'
 import { getVibrationActuator } from './vibrationActuator'
+import { acquirePlaybackProtection } from '@/src/ads/playbackProtection'
+
 import {
 	FLASHLIGHT_MAX_WPM,
 	TOOL_PLAYBACK_MAX_CHARS,
@@ -242,33 +244,50 @@ export function createMorseOutputController (): MorseOutputController {
 
 	ensureAppGuard()
 
+	let releaseProtection: (() => void) | null = null
+
+	const clearProtection = () => {
+		releaseProtection?.()
+		releaseProtection = null
+	}
+
 	return {
 		async play (request) {
 			await stopInternal()
+			clearProtection()
+			// Acquire before any async output so interstitial eligibility is sync-safe.
+			releaseProtection = acquirePlaybackProtection()
 			const gen = generation
 			try {
+				let result: MorseOutputResult
 				if (request.mode === 'audio') {
-					return await playAudio(request, gen)
+					result = await playAudio(request, gen)
+				} else if (request.mode === 'vibration') {
+					result = await playVibration(request, gen)
+				} else {
+					result = await playFlashlight(request, gen)
 				}
-				if (request.mode === 'vibration') {
-					return await playVibration(request, gen)
-				}
-				return await playFlashlight(request, gen)
+				return result
 			} catch {
 				await stopInternal()
 				return {
 					ok: false,
 					error: 'Не удалось воспроизвести сигнал.',
 				}
+			} finally {
+				// Always release — stop/background may have bumped generation.
+				clearProtection()
 			}
 		},
 		async stop () {
 			await stopInternal()
+			clearProtection()
 		},
 		isPlaying: () => active != null || audio.isPlaying(),
 		activeMode: () => active,
 		dispose () {
 			void stopInternal()
+			clearProtection()
 			appSub?.remove()
 			appSub = null
 		},

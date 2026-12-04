@@ -35,6 +35,7 @@ import {
 	timingSummaryLabelRu,
 } from '@/src/domain'
 import { useAds } from '@/src/ads'
+import { acquirePlaybackProtection } from '@/src/ads/playbackProtection'
 import { getMorseAudioService } from '@/src/features/morseAudio'
 import { createSymbolPlaybackController } from '@/src/features/playback'
 import {
@@ -78,6 +79,12 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 	const autoEvalRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 	const playbackRef = useRef(createSymbolPlaybackController())
 	const evaluatingRef = useRef(false)
+	const keyProtectionReleaseRef = useRef<(() => void) | null>(null)
+
+	const releaseKeyProtection = () => {
+		keyProtectionReleaseRef.current?.()
+		keyProtectionReleaseRef.current = null
+	}
 	const sessionStartedAtRef = useRef(wallTimeMs())
 	const historyWrittenRef = useRef(false)
 	const finishHandledRef = useRef(false)
@@ -205,6 +212,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 			return () => {
 				setTrainingActive(false)
 				setAudioActive(false)
+				releaseKeyProtection()
 				applyMachine({ type: 'DISCARD_OPEN_PRESS' })
 				void stopAudio()
 			}
@@ -289,6 +297,9 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 			return
 		}
 		clearAutoEval()
+		releaseKeyProtection()
+		// Protect before async tone start so interstitial cannot interrupt key hold.
+		keyProtectionReleaseRef.current = acquirePlaybackProtection()
 		applyMachine({ type: 'KEY_DOWN', now: wallTimeMs() })
 		void Haptics.selectionAsync()
 		try {
@@ -303,6 +314,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 		const snapshot = ctxRef.current
 		const startedAt = snapshot.keyDownAt
 		await getMorseAudioService().stopTone()
+		releaseKeyProtection()
 		if (startedAt == null) {
 			applyMachine({ type: 'KEY_UP', press: null })
 			return

@@ -1,12 +1,16 @@
-﻿/**
+/**
  * Bounded banner auto-retry after onAdFailedToLoad.
  *
- * Yandex sticky-banner docs strongly discourage unrestricted reload from
- * onAdFailedToLoad; limited retries are allowed to avoid request storms:
- * https://ads.yandex.com/helpcenter/en/dev/react-native/adaptive-sticky-banner
- *
  * Schedule: 30s → 60s → 120s after each failure (max 3 retries).
- * Cancelled on blur, unmount, background, success, or ads ineligibility.
+ *
+ * Lifetime budget: per BannerAdSlot instance within the current ads runtime
+ * session. Successful load resets the budget. Blur/focus/keyboard remount
+ * must NOT reset attempts (prevents budget bypass via rapid navigation).
+ *
+ * Background: pause the running timer and resume remaining delay on
+ * foreground — never fire requests while backgrounded.
+ *
+ * https://ads.yandex.com/helpcenter/en/dev/react-native/adaptive-sticky-banner
  */
 
 import {
@@ -18,19 +22,36 @@ export type BannerRetryScheduleResult =
 	| { kind: 'scheduled'; attempt: number; delayMs: number }
 	| { kind: 'exhausted' }
 	| { kind: 'cancelled' }
+	| { kind: 'paused' }
 
 export type BannerRetryScheduler = {
 	/** Record a failure and schedule the next remount if attempts remain. */
 	scheduleAfterFailure: (
 		onFire: (attempt: number) => void,
 	) => BannerRetryScheduleResult
-	/** Cancel pending timer (blur / unmount / background / success). */
+	/** Cancel pending timer without resetting attempt budget. */
 	cancel: () => void
-	/** Reset attempt counter (e.g. successful load). */
+	/** Pause remaining delay (app background). */
+	pause: () => void
+	/** Resume remaining delay after foreground (if a pause was active). */
+	resume: () => BannerRetryScheduleResult | null
+	/**
+	 * Reset attempt counter after a successful load OR a brand-new ads
+	 * runtime. Do NOT call on blur/focus alone.
+	 */
 	resetAttempts: () => void
 	getAttemptCount: () => number
 	hasPending: () => boolean
+	isExhausted: () => boolean
 	dispose: () => void
+}
+
+type Pending = {
+	attempt: number
+	delayMs: number
+	remainingMs: number
+	startedAt: number
+	onFire: (attempt: number) => void
 }
 
 export function createBannerRetryScheduler (
@@ -39,6 +60,8 @@ export function createBannerRetryScheduler (
 	let attemptCount = 0
 	let timer: ReturnType<typeof setTimeout> | null = null
 	let disposed = false
+	let pending: Pending | null = null
+	let paused = false
 
 	const clearTimer = () => {
 		if (timer != null) {
@@ -47,43 +70,105 @@ export function createBannerRetryScheduler (
 		}
 	}
 
+	const armTimer = (entry: Pending) => {
+		clearTimer()
+		pending = {
+			...entry,
+			startedAt: Date.now(),
+			remainingMs: entry.remainingMs,
+		}
+		paused = false
+		timer = setTimeout(() => {
+			timer = null
+			const fired = pending
+			pending = null
+			if (disposed || !fired) {
+				return
+			}
+			fired.onFire(fired.attempt)
+		}, entry.remainingMs)
+	}
+
 	return {
 		scheduleAfterFailure (onFire) {
 			if (disposed) {
 				return { kind: 'cancelled' }
 			}
 			clearTimer()
-			if (attemptCount >= delaysMs.length || attemptCount >= BANNER_MAX_AUTO_RETRIES) {
+			pending = null
+			paused = false
+			if (
+				attemptCount >= delaysMs.length ||
+				attemptCount >= BANNER_MAX_AUTO_RETRIES
+			) {
 				return { kind: 'exhausted' }
 			}
-			const delayMs = delaysMs[attemptCount] ?? delaysMs[delaysMs.length - 1]
+			const delayMs =
+				delaysMs[attemptCount] ?? delaysMs[delaysMs.length - 1]
 			const attempt = attemptCount + 1
 			attemptCount = attempt
-			timer = setTimeout(() => {
-				timer = null
-				if (disposed) {
-					return
-				}
-				onFire(attempt)
-			}, delayMs)
+			armTimer({
+				attempt,
+				delayMs,
+				remainingMs: delayMs,
+				startedAt: Date.now(),
+				onFire,
+			})
 			return { kind: 'scheduled', attempt, delayMs }
 		},
 
 		cancel () {
 			clearTimer()
+			pending = null
+			paused = false
+		},
+
+		pause () {
+			if (disposed || paused || pending == null) {
+				return
+			}
+			if (timer != null) {
+				const elapsed = Date.now() - pending.startedAt
+				pending.remainingMs = Math.max(
+					0,
+					pending.remainingMs - elapsed,
+				)
+			}
+			clearTimer()
+			paused = true
+		},
+
+		resume () {
+			if (disposed || !paused || pending == null) {
+				return null
+			}
+			paused = false
+			armTimer(pending)
+			return {
+				kind: 'scheduled',
+				attempt: pending.attempt,
+				delayMs: pending.remainingMs,
+			}
 		},
 
 		resetAttempts () {
 			clearTimer()
+			pending = null
+			paused = false
 			attemptCount = 0
 		},
 
 		getAttemptCount: () => attemptCount,
-		hasPending: () => timer != null,
+		hasPending: () => timer != null || (paused && pending != null),
+		isExhausted: () =>
+			attemptCount >= delaysMs.length ||
+			attemptCount >= BANNER_MAX_AUTO_RETRIES,
 
 		dispose () {
 			disposed = true
 			clearTimer()
+			pending = null
+			paused = false
 		},
 	}
 }

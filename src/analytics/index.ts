@@ -10,6 +10,8 @@ export {
 } from './analytics'
 export {
 	initializeAppMetrica,
+	applyAppMetricaStatisticsPermission,
+	isAppMetricaStatisticsSendingForTests,
 	resetAppMetricaForTests,
 } from './appMetricaAdapter'
 export {

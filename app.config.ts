@@ -37,6 +37,16 @@ function resolveStoreIdForConfig (
 
 export default ({ config }: ConfigContext): ExpoConfig => {
 	const variantRaw = process.env.APP_VARIANT?.trim().toLowerCase()
+	if (
+		variantRaw &&
+		variantRaw !== 'production' &&
+		variantRaw !== 'qa' &&
+		variantRaw !== 'development'
+	) {
+		throw new Error(
+			`Unknown APP_VARIANT: ${JSON.stringify(process.env.APP_VARIANT)}. Expected production|qa|development.`,
+		)
+	}
 	const isProduction = variantRaw === 'production'
 	const isQa = variantRaw === 'qa'
 	const storeId = resolveStoreIdForConfig(process.env.APP_STORE, {

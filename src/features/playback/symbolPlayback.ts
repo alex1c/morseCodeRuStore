@@ -3,6 +3,7 @@
  * Uses canonical domain timeline — no duplicate timing math in UI.
  */
 
+import { acquirePlaybackProtection } from '@/src/ads/playbackProtection'
 import {
 	buildTimelineForCode,
 	createTimingModel,
@@ -138,15 +139,22 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 	})
 	const timers: number[] = []
 	let playing = false
+	let releaseProtection: (() => void) | null = null
 
 	const clearTimers = () => {
 		timers.forEach((id) => clearTimeout(id))
 		timers.length = 0
 	}
 
+	const clearProtection = () => {
+		releaseProtection?.()
+		releaseProtection = null
+	}
+
 	const stop = async () => {
 		clearTimers()
 		playing = false
+		clearProtection()
 		await gate.stop()
 	}
 
@@ -156,6 +164,8 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		onActiveElement?: (index: number) => void,
 	) => {
 		clearTimers()
+		clearProtection()
+		releaseProtection = acquirePlaybackProtection()
 		onActiveElement?.(-1)
 		if (onActiveElement) {
 			scheduleHighlightsFromTimeline(
@@ -185,6 +195,7 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		} finally {
 			playing = false
 			clearTimers()
+			clearProtection()
 		}
 	}
 
@@ -195,6 +206,8 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		onActiveCharacterIndex?: (index: number) => void,
 	) => {
 		clearTimers()
+		clearProtection()
+		releaseProtection = acquirePlaybackProtection()
 		onActiveCharacterIndex?.(-1)
 		if (onActiveCharacterIndex) {
 			scheduleCharacterHighlightsFromText(
@@ -226,6 +239,7 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		} finally {
 			playing = false
 			clearTimers()
+			clearProtection()
 		}
 	}
 

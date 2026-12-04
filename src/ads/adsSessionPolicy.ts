@@ -17,6 +17,7 @@ import {
 	ADS_ELIGIBILITY_REASONS,
 	type AdsEligibilityReason,
 } from './eligibilityReasons'
+import { isPlaybackProtected } from './playbackProtection'
 
 export {
 	INTERSTITIAL_GLOBAL_COOLDOWN_MS,
@@ -287,7 +288,8 @@ export function evaluateInterstitialEligibility (
 			reason: ADS_ELIGIBILITY_REASONS.TRAINING_ACTIVE,
 		}
 	}
-	if (state.isAudioActive) {
+	// Sync token protection must win over stale React session flags.
+	if (state.isAudioActive || isPlaybackProtected()) {
 		return { allowed: false, reason: ADS_ELIGIBILITY_REASONS.AUDIO_ACTIVE }
 	}
 	if (

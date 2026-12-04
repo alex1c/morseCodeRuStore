@@ -1,7 +1,9 @@
 /**
  * Sticky banner slot pinned via Screen `footer` (outside ScrollView).
- * Load policy: bannerFocusSession + bounded retry 30s/60s/120s.
- * Impression analytics only on SDK onAdImpression via impression gate.
+ *
+ * Native BannerView is mounted only while the host screen is focused.
+ * Retry budget is session-lifetime for this slot instance (not reset on blur).
+ * Impression analytics only on SDK onAdImpression via generation-owned gate.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -55,18 +57,21 @@ export function BannerAdSlot ({
 	const sessionRef = useRef(createBannerFocusSession())
 	const retryRef = useRef(createBannerRetryScheduler())
 	const impressionGateRef = useRef(createBannerImpressionGate())
+	const instanceGenRef = useRef(0)
 	const [adSize, setAdSize] = useState<unknown>(null)
 	const [failed, setFailed] = useState(false)
 	const [loaded, setLoaded] = useState(false)
 	const [requestKey, setRequestKey] = useState(0)
 	const [focusEpoch, setFocusEpoch] = useState(0)
+	const [nativeMounted, setNativeMounted] = useState(false)
 	const unitId = areStoreAdsChannelEnabled()
 		? resolveBannerUnitId(placement)
 		: null
 	const [keyboardOpen, setKeyboardOpen] = useState(false)
 	const requestedKeyRef = useRef<number | null>(null)
+	const retryCallbackRef = useRef<((attempt: number) => void) | null>(null)
 
-	const cancelRetry = useCallback(() => {
+	const cancelPendingRetryTimer = useCallback(() => {
 		retryRef.current.cancel()
 	}, [])
 
@@ -85,8 +90,9 @@ export function BannerAdSlot ({
 
 	const scheduleBoundedRetry = useCallback(() => {
 		const store = getActiveStoreId()
-		const result = retryRef.current.scheduleAfterFailure((attempt) => {
+		const onFire = (attempt: number) => {
 			if (!canServeAdsNow()) {
+				// Keep budget; resume path / next focus can continue.
 				return
 			}
 			const plan = sessionRef.current.prepareTimedRetry()
@@ -102,12 +108,15 @@ export function BannerAdSlot ({
 			})
 			impressionGateRef.current.reset()
 			requestedKeyRef.current = null
+			instanceGenRef.current += 1
 			setFailed(false)
 			setLoaded(false)
 			setAdSize(null)
 			setRequestKey(plan.requestKey)
 			setFocusEpoch((value) => value + 1)
-		})
+		}
+		retryCallbackRef.current = onFire
+		const result = retryRef.current.scheduleAfterFailure(onFire)
 		if (result.kind === 'exhausted') {
 			trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_RETRY_EXHAUSTED, {
 				store,
@@ -134,19 +143,27 @@ export function BannerAdSlot ({
 	useEffect(() => {
 		const onAppState = (next: AppStateStatus) => {
 			if (next !== 'active') {
-				cancelRetry()
+				retryRef.current.pause()
+				return
+			}
+			const resumed = retryRef.current.resume()
+			if (resumed?.kind === 'scheduled') {
+				trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_LIFECYCLE, {
+					store: getActiveStoreId(),
+					format: 'banner',
+					placement,
+					outcome: 'retry_resumed',
+				})
 			}
 		}
 		const sub = AppState.addEventListener('change', onAppState)
 		return () => {
 			sub.remove()
 		}
-	}, [cancelRetry])
+	}, [placement])
 
 	useFocusEffect(
 		useCallback(() => {
-			cancelRetry()
-			retryRef.current.resetAttempts()
 			const plan = sessionRef.current.onFocus()
 			trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_LIFECYCLE, {
 				store: getActiveStoreId(),
@@ -154,9 +171,13 @@ export function BannerAdSlot ({
 				placement,
 				outcome: 'focus',
 			})
+			// Mount native view only while focused.
+			setNativeMounted(true)
 			if (plan.retriedAfterBlur) {
+				// Focus retry after failure does not reset lifetime budget.
 				impressionGateRef.current.reset()
 				requestedKeyRef.current = null
+				instanceGenRef.current += 1
 				setFailed(false)
 				setLoaded(false)
 				setAdSize(null)
@@ -166,8 +187,13 @@ export function BannerAdSlot ({
 				setFocusEpoch((value) => value + 1)
 			}
 			return () => {
-				cancelRetry()
+				// Unmount native BannerView on blur — do not reset retry budget.
+				cancelPendingRetryTimer()
 				sessionRef.current.onBlur()
+				setNativeMounted(false)
+				setAdSize(null)
+				instanceGenRef.current += 1
+				impressionGateRef.current.invalidate('blur')
 				trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_LIFECYCLE, {
 					store: getActiveStoreId(),
 					format: 'banner',
@@ -175,15 +201,17 @@ export function BannerAdSlot ({
 					outcome: 'blur',
 				})
 			}
-		}, [cancelRetry, placement]),
+		}, [cancelPendingRetryTimer, placement]),
 	)
 
 	useEffect(() => {
 		const session = sessionRef.current
 		const retry = retryRef.current
+		const gate = impressionGateRef.current
 		return () => {
 			retry.dispose()
 			session.dispose()
+			gate.invalidate('unmount')
 		}
 	}, [])
 
@@ -195,13 +223,19 @@ export function BannerAdSlot ({
 			!ready ||
 			!sdkAvailable
 		) {
-			cancelRetry()
+			cancelPendingRetryTimer()
 		}
-	}, [cancelRetry, ready, sdkAvailable, unitId])
+	}, [cancelPendingRetryTimer, ready, sdkAvailable, unitId])
 
-	// Request sticky size + remount BannerView when focus epoch / key changes.
+	// App-level sticky size request when focused and eligible.
 	useEffect(() => {
-		if (!canServeAdsNow() || !unitId || !isFocused || keyboardOpen) {
+		if (
+			!canServeAdsNow() ||
+			!unitId ||
+			!isFocused ||
+			!nativeMounted ||
+			keyboardOpen
+		) {
 			return
 		}
 		if (!sessionRef.current.canStartLoad()) {
@@ -217,9 +251,15 @@ export function BannerAdSlot ({
 		requestedKeyRef.current = key
 		const store = getActiveStoreId()
 		const yandex = loadYandexAds()
+		const generation = instanceGenRef.current
 		if (!yandex) {
 			sessionRef.current.markLoadFailed()
-			setFailed(true)
+			// Defer setState out of the synchronous effect body (lint).
+			queueMicrotask(() => {
+				if (generation === instanceGenRef.current) {
+					setFailed(true)
+				}
+			})
 			return
 		}
 		let cancelled = false
@@ -227,25 +267,33 @@ export function BannerAdSlot ({
 			store,
 			format: 'banner',
 			placement,
-			outcome: 'requested',
+			outcome: 'app_request',
 		})
 		trackAnalyticsEvent(ANALYTICS_EVENTS.AD_REQUEST, {
 			store,
 			format: 'banner',
 			placement,
-			outcome: 'requested',
+			outcome: 'app_request',
 		})
 		const width = Math.floor(Dimensions.get('window').width)
 		void yandex.BannerAdSize.stickySize(width)
 			.then((size) => {
-				if (cancelled || sessionRef.current.isDisposed()) {
+				if (
+					cancelled ||
+					sessionRef.current.isDisposed() ||
+					generation !== instanceGenRef.current
+				) {
 					return
 				}
 				setAdSize(size)
 				setRequestKey(key)
 			})
 			.catch((error: unknown) => {
-				if (cancelled || sessionRef.current.isDisposed()) {
+				if (
+					cancelled ||
+					sessionRef.current.isDisposed() ||
+					generation !== instanceGenRef.current
+				) {
 					return
 				}
 				sessionRef.current.markLoadFailed()
@@ -268,6 +316,7 @@ export function BannerAdSlot ({
 		focusEpoch,
 		isFocused,
 		keyboardOpen,
+		nativeMounted,
 		placement,
 		scheduleBoundedRetry,
 		unitId,
@@ -275,9 +324,16 @@ export function BannerAdSlot ({
 
 	const handleLoaded = useCallback(() => {
 		const key = requestKey
+		const generation = instanceGenRef.current
+		if (!impressionGateRef.current.onLoaded(key)) {
+			return
+		}
+		if (generation !== instanceGenRef.current) {
+			return
+		}
 		sessionRef.current.markLoadSucceeded()
+		// Success resets lifetime retry budget for this slot.
 		retryRef.current.resetAttempts()
-		impressionGateRef.current.onLoaded(key)
 		setLoaded(true)
 		setFailed(false)
 		trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_LOADED, {
@@ -296,6 +352,10 @@ export function BannerAdSlot ({
 
 	const handleFailed = useCallback(
 		(event: unknown) => {
+			const key = requestKey
+			if (!impressionGateRef.current.onFailed(key)) {
+				return
+			}
 			sessionRef.current.markLoadFailed()
 			setFailed(true)
 			setLoaded(false)
@@ -317,7 +377,7 @@ export function BannerAdSlot ({
 			}
 			scheduleBoundedRetry()
 		},
-		[placement, scheduleBoundedRetry],
+		[placement, requestKey, scheduleBoundedRetry],
 	)
 
 	const handleImpression = useCallback(() => {
@@ -339,11 +399,14 @@ export function BannerAdSlot ({
 		})
 	}, [placement, requestKey])
 
+	// Focus-only native ownership: blurred screens must not keep BannerView.
 	if (
 		!unitId ||
 		!ready ||
 		!sdkAvailable ||
 		!getOptionalSdkPermissions().adsAllowed ||
+		!isFocused ||
+		!nativeMounted ||
 		keyboardOpen ||
 		failed ||
 		!adSize

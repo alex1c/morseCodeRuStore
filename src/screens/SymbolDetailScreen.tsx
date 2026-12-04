@@ -129,7 +129,11 @@ export function SymbolDetailScreen ({ navigation, route }: Props) {
 	}
 
 	return (
-		<Screen contentStyle={styles.content}>
+		<Screen
+			footer={<BannerAdSlot placement="symbol_detail" />}
+			includeBottomSafeArea={false}
+			contentStyle={styles.content}
+		>
 			<Text style={[styles.char, { color: colors.textPrimary }]}>
 				{symbol.character}
 			</Text>

@@ -7,7 +7,10 @@ import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import { ANALYTICS_EVENTS, trackAnalyticsEvent } from '@/src/analytics'
-import { initializeAppMetrica } from '@/src/analytics'
+import {
+	applyAppMetricaStatisticsPermission,
+	initializeAppMetrica,
+} from '@/src/analytics/appMetricaAdapter'
 import { AdsProvider } from '@/src/ads'
 import {
 	AppBootstrapProvider,
@@ -16,7 +19,10 @@ import {
 import { TorchHost } from '@/src/features/morseOutput'
 import { RootNavigator } from '@/src/navigation'
 import { ThemeProvider } from '@/src/theme'
-import { getOptionalSdkPermissions } from '@/src/privacy/optional-sdk-sync'
+import {
+	getOptionalSdkPermissions,
+	subscribeOptionalSdkPermissions,
+} from '@/src/privacy/optional-sdk-sync'
 
 function AppShell () {
 	const { preferences } = useAppBootstrap()
@@ -36,19 +42,21 @@ function AppShell () {
 }
 
 export default function App () {
-	// AppMetrica is independent of ads personalization consent.
+	// AppMetrica is independent of ads personalization consent, but must
+	// honour analyticsAllowed for both activation and event reporting.
 	useEffect(() => {
 		try {
+			applyAppMetricaStatisticsPermission()
 			initializeAppMetrica()
 			if (getOptionalSdkPermissions().analyticsAllowed) {
-				trackAnalyticsEvent(ANALYTICS_EVENTS.APP_OPEN)
-			} else {
-				// Still open event is product-critical; track when analytics later enabled.
 				trackAnalyticsEvent(ANALYTICS_EVENTS.APP_OPEN)
 			}
 		} catch {
 			// Analytics must never block first paint.
 		}
+		return subscribeOptionalSdkPermissions(() => {
+			applyAppMetricaStatisticsPermission()
+		})
 	}, [])
 
 	return (

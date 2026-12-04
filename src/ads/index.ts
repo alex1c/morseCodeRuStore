@@ -30,7 +30,33 @@ export {
 	runAfterInterstitial,
 	useRunAfterInterstitial,
 	resetInterstitialNavigationLockForTests,
+	isInterstitialNavigationLockedForTests,
 } from './runAfterInterstitial'
+export {
+	createAdOpportunity,
+	cancelAdOpportunity,
+	cancelActiveAdOpportunity,
+	isAdOpportunityLive,
+	getActiveAdOpportunity,
+	resetAdOpportunityForTests,
+} from './adOpportunity'
+export {
+	acquirePlaybackProtection,
+	isPlaybackProtected,
+	resetPlaybackProtectionForTests,
+	subscribePlaybackProtection,
+} from './playbackProtection'
+export {
+	preloadInterstitialAd,
+	presentReadyInterstitial,
+	isInterstitialReady,
+	isInterstitialShowUnsafe,
+	getInterstitialStorePhase,
+	injectReadyInterstitialForTests,
+	resetInterstitialStoreForTests,
+	disposeInterstitialStore,
+	reopenInterstitialStore,
+} from './interstitialReadyStore'
 export {
 	useAdsProtectedFlow,
 	useAdsProtectionFlag,

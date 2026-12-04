@@ -1,6 +1,6 @@
-# Monetization policy — Морзе-тренер (Phase R1)
+# Monetization policy — Морзе-тренер (Phase R1.1)
 
-Learning remains fully free. No paywall. Rewarded disabled.
+Learning remains fully free. No paywall. Rewarded disabled. No Billing / AdMob / UMP / CMP.
 
 ## Baseline metrics (owner-provided)
 
@@ -25,43 +25,37 @@ Lesson starts ≫ completes (separate R2 investigation).
 
 - Sticky bottom via `Screen` `footer` (outside ScrollView).
 - Production unit: `R-M-20020170-1` only (reserves unused).
-- Retry after failure: 30s / 60s / 120s (max 3), cancelled on blur/background/unmount.
-- Impression analytics only from SDK `onAdImpression`.
-- Keyboard open → hide banner on Translator and other keyed surfaces.
+- Native BannerView owned only by the focused screen.
+- Retry after failure: 30s / 60s / 120s (max 3) — **session lifetime budget** per slot instance; not reset on blur/focus.
+- Background pauses retry; foreground resumes remaining delay.
+- Impression analytics only from SDK `onAdImpression` with generation ownership.
+- Keyboard open → hide banner.
 
 ## Interstitial
 
 | Param | Value |
 |-------|-------|
 | Unit | `R-M-20020170-4` |
+| Architecture | Preload-first ready store |
 | Cooldown | 90 seconds |
-| Session cap | 3 impressions / JS process |
+| Session cap | 3 fullscreen attempts / JS process (conservative; not analytics-only) |
 | Cold-launch threshold | random 6–10 meaningful cold starts |
 | First completed training | protected (`meaningfulSessionCount < 2`) |
-| Daily special exclude | **removed** |
-| Rewarded | disabled (`R-M-20020170-5` unwired) |
+| Active training | protected |
+| Morse output | token `isPlaybackProtected()` |
+| User nav wait on network | **forbidden** |
 
-### Triggers
+Cold-launch pending opportunity: consumed on evaluation (shown or skipped). Never waits on network; never late-shows after the opportunity ends.
 
-- `result_home`
-- `result_next_lesson`
-- `result_retry`
-- `result_mode_switch`
-- `daily_result_continue`
-- `launch_threshold` (pending opportunity only; calm Home exits)
+## Consent
 
-Navigation always continues (exactly-once) regardless of ad outcome.
+- RuStore: ads channel availability independent of personalization.
+- `yandexUserConsent` → MobileAds.setUserConsent only.
+- `analyticsAllowed` → AppMetrica only (independent purpose).
+- Location consent always false.
 
-## Consent (RuStore foundation)
+## Identity
 
-- No global ads kill switch.
-- `adsAllowed` follows store channel.
-- `yandexUserConsent` independent (Settings personalization toggle).
-- `setUserConsent` + `setLocationConsent(false)` before every `MobileAds.initialize`.
-- Analytics independent of personalization.
-
-## QA
-
-- Package: `com.calculatorplatform.morsecodetrainer.qa`
-- Demo Yandex units; zero AppMetrica key.
-- Script: `scripts/build-qa-apk.ps1`
+- Production package `com.calculatorplatform.morsecodetrainer`
+- versionName `1.0.0` / versionCode `1`
+- Strict production release validation: `node scripts/validate-release-config.cjs --strict-production`
