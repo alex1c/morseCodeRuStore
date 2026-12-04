@@ -85,6 +85,8 @@ export function TranslatorScreen () {
 	const [showBreakdown, setShowBreakdown] = useState(false)
 	const [playError, setPlayError] = useState<string | null>(null)
 	const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+	/** Invalidates stale play() completions so they cannot leave UI on «Стоп». */
+	const playGenerationRef = useRef(0)
 
 	const persist = useCallback(async (next: ToolSettings) => {
 		setSettings(next)
@@ -115,6 +117,7 @@ export function TranslatorScreen () {
 			})()
 			return () => {
 				active = false
+				playGenerationRef.current += 1
 				void output.stop()
 				setPlaying(false)
 			}
@@ -224,6 +227,7 @@ export function TranslatorScreen () {
 		if (!canPlay) {
 			return
 		}
+		const playGen = ++playGenerationRef.current
 		setPlayError(null)
 		setPlaying(true)
 		// Mode enum only — never send translator text.
@@ -240,16 +244,24 @@ export function TranslatorScreen () {
 				frequencyHz: settings.toneFrequencyHz,
 			},
 			onProgress: (info) => {
+				if (playGenerationRef.current !== playGen) {
+					return
+				}
 				setPlaying(info.playing)
 			},
 		})
+		// Always settle THIS invocation; ignore if a newer play/stop owns UI.
+		if (playGenerationRef.current !== playGen) {
+			return
+		}
 		if (!result.ok) {
 			setPlayError(result.error)
-			setPlaying(false)
 		}
+		setPlaying(false)
 	}
 
 	const handleStop = async () => {
+		playGenerationRef.current += 1
 		await output.stop()
 		setPlaying(false)
 	}

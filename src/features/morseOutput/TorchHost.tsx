@@ -1,6 +1,10 @@
 /**
  * Hidden CameraView host that registers a TorchDriver with the output layer.
  * Mount once near app root — no visible camera preview.
+ *
+ * Driver registration is stable across permission changes so a mid-prepare
+ * permission grant cannot unregister the active driver / unmount CameraView
+ * out from under the in-flight flashlight operation.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -38,22 +42,31 @@ export function TorchHost () {
 	const [torchOn, setTorchOn] = useState(false)
 	const [cameraReady, setCameraReady] = useState(false)
 	const readyWaiters = useRef<(() => void)[]>([])
+	/** Latest permission snapshot — avoids re-registering the driver on grant. */
+	const permissionRef = useRef(permission)
+	const requestPermissionRef = useRef(requestPermission)
+
+	// Keep refs current in an effect — lint forbids writing refs during render.
+	useEffect(() => {
+		permissionRef.current = permission
+		requestPermissionRef.current = requestPermission
+	}, [permission, requestPermission])
 
 	useEffect(() => {
 		const driver: TorchDriver = {
 			async getPermissionStatus () {
 				return mapPermission(
-					permission?.granted,
-					permission?.canAskAgain,
+					permissionRef.current?.granted,
+					permissionRef.current?.canAskAgain,
 				)
 			},
 			async prepare () {
 				let status = mapPermission(
-					permission?.granted,
-					permission?.canAskAgain,
+					permissionRef.current?.granted,
+					permissionRef.current?.canAskAgain,
 				)
 				if (status !== 'granted') {
-					const result = await requestPermission()
+					const result = await requestPermissionRef.current()
 					status = mapPermission(
 						result.granted,
 						result.canAskAgain,
@@ -93,7 +106,8 @@ export function TorchHost () {
 			setTorchOn(false)
 			setSessionActive(false)
 		}
-	}, [permission, requestPermission])
+		// Intentionally omit `permission`: grant must not tear down the driver.
+	}, [])
 
 	if (!sessionActive) {
 		return null

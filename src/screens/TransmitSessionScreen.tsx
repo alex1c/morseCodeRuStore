@@ -59,6 +59,7 @@ import {
 	buildTransmitSessionSummary,
 	createSessionId,
 } from '@/src/features/session-history'
+import { createSessionLeaveGuard } from '@/src/features/session/sessionLeaveGuard'
 import { spacing, typography, useTheme } from '@/src/theme'
 import { wallTimeMs } from '@/src/utils/clock'
 
@@ -88,6 +89,8 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 	const sessionStartedAtRef = useRef(wallTimeMs())
 	const historyWrittenRef = useRef(false)
 	const finishHandledRef = useRef(false)
+	/** One-shot latch so empty-session Back can re-dispatch without recursion. */
+	const leaveGuardRef = useRef(createSessionLeaveGuard())
 
 	useEffect(() => {
 		ctxRef.current = ctx
@@ -349,33 +352,40 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 
 	const sentPattern = sequenceToPattern(ctx.presses.map((p) => p.element))
 
-	const onBackAttempt = useCallback(() => {
-		if (ctxRef.current.answered.length === 0) {
-			void stopAudio()
-			navigation.goBack()
-			return
-		}
-		Alert.alert('Завершить тренировку?', undefined, [
-			{ text: 'Продолжить', style: 'cancel' },
-			{
-				text: 'Завершить',
-				style: 'destructive',
-				onPress: () => applyMachine({ type: 'CANCEL' }),
-			},
-		])
-	}, [applyMachine, navigation, stopAudio])
+	const onBackAttempt = useCallback(
+		(removeAction?: { type: string; payload?: object; source?: string; target?: string }) => {
+			if (ctxRef.current.answered.length === 0) {
+				void stopAudio()
+				leaveGuardRef.current.allowNextLeave()
+				if (removeAction) {
+					navigation.dispatch(removeAction)
+				} else if (navigation.canGoBack()) {
+					navigation.goBack()
+				} else {
+					navigation.navigate('Home')
+				}
+				return
+			}
+			Alert.alert('Завершить тренировку?', undefined, [
+				{ text: 'Продолжить', style: 'cancel' },
+				{
+					text: 'Завершить',
+					style: 'destructive',
+					onPress: () => applyMachine({ type: 'CANCEL' }),
+				},
+			])
+		},
+		[applyMachine, navigation, stopAudio],
+	)
 
 	useEffect(() => {
 		navigation.setOptions({ gestureEnabled: false })
 		const unsubscribe = navigation.addListener('beforeRemove', (event) => {
-			if (
-				ctxRef.current.state === 'finished' ||
-				ctxRef.current.state === 'cancelled'
-			) {
+			if (leaveGuardRef.current.isLeaveAllowed(ctxRef.current.state)) {
 				return
 			}
 			event.preventDefault()
-			onBackAttempt()
+			onBackAttempt(event.data.action)
 		})
 		return unsubscribe
 	}, [navigation, onBackAttempt])

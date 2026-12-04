@@ -41,6 +41,7 @@ import {
 	buildReceiveSessionSummary,
 	createSessionId,
 } from '@/src/features/session-history'
+import { createSessionLeaveGuard } from '@/src/features/session/sessionLeaveGuard'
 import {
 	RECEIVE_FEEDBACK_CORRECT_MS,
 	RECEIVE_SPACING_OPTIONS,
@@ -158,6 +159,8 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 	const playGenerationRef = useRef(0)
 	const historyWrittenRef = useRef(false)
 	const finishHandledRef = useRef(false)
+	/** One-shot latch so empty-session Back can re-dispatch without recursion. */
+	const leaveGuardRef = useRef(createSessionLeaveGuard())
 	const sessionStartedAtRef = useRef(
 		route.params.sessionStartedAtMs ?? wallTimeMs(),
 	)
@@ -668,25 +671,36 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 		void playQuestion(current, true, { farnsworthMultiplier: bumped })
 	}
 
-	const onBackAttempt = useCallback(() => {
-		const snapshot = ctxRef.current
-		if (snapshot.answered.length === 0) {
-			playGenerationRef.current += 1
-			void playbackRef.current.stop()
-			navigation.goBack()
-			return
-		}
-		Alert.alert('Завершить тренировку?', undefined, [
-			{ text: 'Продолжить', style: 'cancel' },
-			{
-				text: 'Завершить',
-				style: 'destructive',
-				onPress: () => {
-					applyMachine({ type: 'CANCEL' })
+	const onBackAttempt = useCallback(
+		(removeAction?: { type: string; payload?: object; source?: string; target?: string }) => {
+			const snapshot = ctxRef.current
+			if (snapshot.answered.length === 0) {
+				// Empty session: stop playback and leave without inventing results.
+				playGenerationRef.current += 1
+				void playbackRef.current.stop()
+				leaveGuardRef.current.allowNextLeave()
+				if (removeAction) {
+					navigation.dispatch(removeAction)
+				} else if (navigation.canGoBack()) {
+					navigation.goBack()
+				} else {
+					navigation.navigate('Home')
+				}
+				return
+			}
+			Alert.alert('Завершить тренировку?', undefined, [
+				{ text: 'Продолжить', style: 'cancel' },
+				{
+					text: 'Завершить',
+					style: 'destructive',
+					onPress: () => {
+						applyMachine({ type: 'CANCEL' })
+					},
 				},
-			},
-		])
-	}, [applyMachine, navigation])
+			])
+		},
+		[applyMachine, navigation],
+	)
 
 	useEffect(() => {
 		navigation.setOptions({
@@ -694,14 +708,12 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 			headerBackVisible: true,
 		})
 		const unsubscribe = navigation.addListener('beforeRemove', (event) => {
-			if (
-				ctxRef.current.state === 'finished' ||
-				ctxRef.current.state === 'cancelled'
-			) {
+			if (leaveGuardRef.current.isLeaveAllowed(ctxRef.current.state)) {
 				return
 			}
+			// Prevent default, then either re-dispatch once (empty) or confirm.
 			event.preventDefault()
-			onBackAttempt()
+			onBackAttempt(event.data.action)
 		})
 		return unsubscribe
 	}, [navigation, onBackAttempt])
