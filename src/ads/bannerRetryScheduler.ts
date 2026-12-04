@@ -3,7 +3,7 @@
  *
  * Schedule: 30s → 60s → 120s after each failure (max 3 retries).
  *
- * Lifetime budget: per BannerAdSlot instance within the current ads runtime
+ * Lifetime budget: per placement within the current JS runtime
  * session. Successful load resets the budget. Blur/focus/keyboard remount
  * must NOT reset attempts (prevents budget bypass via rapid navigation).
  *
@@ -34,12 +34,13 @@ export type BannerRetryScheduler = {
 	/** Pause remaining delay (app background). */
 	pause: () => void
 	/** Resume remaining delay after foreground (if a pause was active). */
-	resume: () => BannerRetryScheduleResult | null
+	resume: (onFire?: (attempt: number) => void) => BannerRetryScheduleResult | null
 	/**
 	 * Reset attempt counter after a successful load OR a brand-new ads
 	 * runtime. Do NOT call on blur/focus alone.
 	 */
 	resetAttempts: () => void
+	hasFailure: () => boolean
 	getAttemptCount: () => number
 	hasPending: () => boolean
 	isExhausted: () => boolean
@@ -62,6 +63,7 @@ export function createBannerRetryScheduler (
 	let disposed = false
 	let pending: Pending | null = null
 	let paused = false
+	let failureEpisode = false
 
 	const clearTimer = () => {
 		if (timer != null) {
@@ -91,6 +93,7 @@ export function createBannerRetryScheduler (
 
 	return {
 		scheduleAfterFailure (onFire) {
+			failureEpisode = true
 			if (disposed) {
 				return { kind: 'cancelled' }
 			}
@@ -138,7 +141,8 @@ export function createBannerRetryScheduler (
 			paused = true
 		},
 
-		resume () {
+		resume (onFire) {
+			if (pending && onFire) pending.onFire = onFire
 			if (disposed || !paused || pending == null) {
 				return null
 			}
@@ -156,8 +160,10 @@ export function createBannerRetryScheduler (
 			pending = null
 			paused = false
 			attemptCount = 0
+			failureEpisode = false
 		},
 
+		hasFailure: () => failureEpisode,
 		getAttemptCount: () => attemptCount,
 		hasPending: () => timer != null || (paused && pending != null),
 		isExhausted: () =>
@@ -171,4 +177,19 @@ export function createBannerRetryScheduler (
 			paused = false
 		},
 	}
+}
+
+// Process/runtime lifetime; detach pauses the timer but never resets the episode.
+const placementRetries = new Map<string, BannerRetryScheduler>()
+export function getBannerPlacementRetryScheduler (placement: string): BannerRetryScheduler {
+	let scheduler = placementRetries.get(placement)
+	if (!scheduler) {
+		scheduler = createBannerRetryScheduler()
+		placementRetries.set(placement, scheduler)
+	}
+	return scheduler
+}
+export function resetBannerPlacementRetriesForTests (): void {
+	for (const scheduler of placementRetries.values()) scheduler.dispose()
+	placementRetries.clear()
 }

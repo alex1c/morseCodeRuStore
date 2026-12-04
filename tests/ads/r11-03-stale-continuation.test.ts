@@ -156,4 +156,3 @@ describe('R11-03 stale continuation + final eligibility', () => {
 		}
 	})
 })
-

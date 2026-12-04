@@ -7,7 +7,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BannerCallbackOwner } from './bannerImpressionGate'
+import type { BannerImpressionGate } from './bannerImpressionGate'
+import type { YandexAdsBridge } from './yandexAdsNative'
 import {
 	AppState,
 	Dimensions,
@@ -36,7 +37,7 @@ import { spacing } from '@/src/theme'
 import { useAds } from './AdsProvider'
 import { createBannerFocusSession } from './bannerFocusSession'
 import { createBannerImpressionGate } from './bannerImpressionGate'
-import { createBannerRetryScheduler } from './bannerRetryScheduler'
+import { getBannerPlacementRetryScheduler } from './bannerRetryScheduler'
 import { normalizeAdErrorBucket } from './errorBuckets'
 import { loadYandexAds } from './yandexAdsNative'
 
@@ -55,9 +56,10 @@ export function BannerAdSlot ({
 	const insets = useSafeAreaInsets()
 	const isFocused = useIsFocused()
 	const { ready, sdkAvailable } = useAds()
-	const sessionRef = useRef(createBannerFocusSession())
-	const retryRef = useRef(createBannerRetryScheduler())
-	const impressionGateRef = useRef(createBannerImpressionGate())
+	const [retry] = useState(() => getBannerPlacementRetryScheduler(placement))
+	const retryRef = useRef(retry)
+	const sessionRef = useRef(createBannerFocusSession(retry.hasFailure()))
+	const [impressionGate] = useState(createBannerImpressionGate)
 	const instanceGenRef = useRef(0)
 	const [adSize, setAdSize] = useState<unknown>(null)
 	const [failed, setFailed] = useState(false)
@@ -70,7 +72,6 @@ export function BannerAdSlot ({
 		: null
 	const [keyboardOpen, setKeyboardOpen] = useState(false)
 	const requestedKeyRef = useRef<number | null>(null)
-	const retryCallbackRef = useRef<((attempt: number) => void) | null>(null)
 
 	const cancelPendingRetryTimer = useCallback(() => {
 		retryRef.current.cancel()
@@ -89,35 +90,37 @@ export function BannerAdSlot ({
 		)
 	}, [ready, sdkAvailable, unitId])
 
+	const fireRetry = useCallback((attempt: number) => {
+		const store = getActiveStoreId()
+		if (!canServeAdsNow()) {
+			// Keep budget; resume path / next focus can continue.
+			return
+		}
+		const plan = sessionRef.current.prepareTimedRetry()
+		if (!plan) {
+			return
+		}
+		trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_RETRY, {
+			store,
+			format: 'banner',
+			placement,
+			retry_attempt: attempt,
+			outcome: 'retry',
+		})
+		impressionGate.reset()
+		requestedKeyRef.current = null
+		instanceGenRef.current += 1
+		setFailed(false)
+		setLoaded(false)
+		setAdSize(null)
+		setRequestKey(plan.requestKey)
+		setFocusEpoch((value) => value + 1)
+	}, [canServeAdsNow, placement, impressionGate])
+
 	const scheduleBoundedRetry = useCallback(() => {
 		const store = getActiveStoreId()
-		const onFire = (attempt: number) => {
-			if (!canServeAdsNow()) {
-				// Keep budget; resume path / next focus can continue.
-				return
-			}
-			const plan = sessionRef.current.prepareTimedRetry()
-			if (!plan) {
-				return
-			}
-			trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_RETRY, {
-				store,
-				format: 'banner',
-				placement,
-				retry_attempt: attempt,
-				outcome: 'retry',
-			})
-			impressionGateRef.current.reset()
-			requestedKeyRef.current = null
-			instanceGenRef.current += 1
-			setFailed(false)
-			setLoaded(false)
-			setAdSize(null)
-			setRequestKey(plan.requestKey)
-			setFocusEpoch((value) => value + 1)
-		}
-		retryCallbackRef.current = onFire
-		const result = retryRef.current.scheduleAfterFailure(onFire)
+		const result = retryRef.current.scheduleAfterFailure(fireRetry)
+		if (!canServeAdsNow()) retryRef.current.pause()
 		if (result.kind === 'exhausted') {
 			trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_RETRY_EXHAUSTED, {
 				store,
@@ -126,7 +129,7 @@ export function BannerAdSlot ({
 				outcome: 'exhausted',
 			})
 		}
-	}, [canServeAdsNow, placement])
+	}, [fireRetry, placement, canServeAdsNow])
 
 	useEffect(() => {
 		const show = Keyboard.addListener('keyboardDidShow', () => {
@@ -147,7 +150,8 @@ export function BannerAdSlot ({
 				retryRef.current.pause()
 				return
 			}
-			const resumed = retryRef.current.resume()
+			if (!canServeAdsNow()) return
+			const resumed = retryRef.current.resume(fireRetry)
 			if (resumed?.kind === 'scheduled') {
 				trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_LIFECYCLE, {
 					store: getActiveStoreId(),
@@ -161,7 +165,7 @@ export function BannerAdSlot ({
 		return () => {
 			sub.remove()
 		}
-	}, [placement])
+	}, [placement, fireRetry, canServeAdsNow])
 
 	useFocusEffect(
 		useCallback(() => {
@@ -173,11 +177,11 @@ export function BannerAdSlot ({
 				outcome: 'focus',
 			})
 			// Resume budgeted retry if it was paused while away / backgrounded.
-			retryRef.current.resume()
+			if (canServeAdsNow()) retryRef.current.resume(fireRetry)
 			setNativeMounted(true)
 			if (plan.shouldStartLoad) {
 				// Fresh focus load after native release (success→blur→focus).
-				impressionGateRef.current.reset()
+				impressionGate.reset()
 				requestedKeyRef.current = null
 				instanceGenRef.current += 1
 				setFailed(false)
@@ -194,7 +198,7 @@ export function BannerAdSlot ({
 				setNativeMounted(false)
 				setAdSize(null)
 				instanceGenRef.current += 1
-				impressionGateRef.current.invalidate('blur')
+				impressionGate.invalidate('blur')
 				trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_LIFECYCLE, {
 					store: getActiveStoreId(),
 					format: 'banner',
@@ -202,19 +206,19 @@ export function BannerAdSlot ({
 					outcome: 'blur',
 				})
 			}
-		}, [placement]),
+		}, [placement, fireRetry, impressionGate, canServeAdsNow]),
 	)
 
 	useEffect(() => {
 		const session = sessionRef.current
 		const retry = retryRef.current
-		const gate = impressionGateRef.current
+		const gate = impressionGate
 		return () => {
-			retry.dispose()
+			retry.pause()
 			session.dispose()
 			gate.invalidate('unmount')
 		}
-	}, [])
+	}, [impressionGate])
 
 	useEffect(() => {
 		if (
@@ -286,8 +290,6 @@ export function BannerAdSlot ({
 				) {
 					return
 				}
-				bannerOwnerRef.current =
-					impressionGateRef.current.createOwner(key)
 				setAdSize(size)
 				setRequestKey(key)
 			})
@@ -325,14 +327,8 @@ export function BannerAdSlot ({
 		unitId,
 	])
 
-	/** Captured at native mount decision time — handlers close over this ref. */
-	const bannerOwnerRef = useRef<BannerCallbackOwner | null>(null)
 
 	const handleLoaded = useCallback(() => {
-		const owner = bannerOwnerRef.current
-		if (!owner || !impressionGateRef.current.onLoaded(owner)) {
-			return
-		}
 		sessionRef.current.markLoadSucceeded()
 		retryRef.current.resetAttempts()
 		setLoaded(true)
@@ -353,10 +349,6 @@ export function BannerAdSlot ({
 
 	const handleFailed = useCallback(
 		(event: unknown) => {
-			const owner = bannerOwnerRef.current
-			if (!owner || !impressionGateRef.current.onFailed(owner)) {
-				return
-			}
 			sessionRef.current.markLoadFailed()
 			setFailed(true)
 			setLoaded(false)
@@ -382,10 +374,6 @@ export function BannerAdSlot ({
 	)
 
 	const handleImpression = useCallback(() => {
-		const owner = bannerOwnerRef.current
-		if (!owner || !impressionGateRef.current.onImpression(owner)) {
-			return
-		}
 		trackAnalyticsEvent(ANALYTICS_EVENTS.BANNER_IMPRESSION, {
 			store: getActiveStoreId(),
 			format: 'banner',
@@ -436,7 +424,10 @@ export function BannerAdSlot ({
 			importantForAccessibility="no-hide-descendants"
 			pointerEvents={loaded ? 'auto' : 'none'}
 		>
-			<BannerView
+			<OwnedBannerView
+				BannerView={BannerView}
+				gate={impressionGate}
+				requestKey={requestKey}
 				key={`banner-${placement}-${requestKey}`}
 				size={adSize as never}
 				adRequest={{ adUnitId: unitId }}
@@ -460,3 +451,23 @@ const styles = StyleSheet.create({
 		minHeight: 50,
 	},
 })
+
+function OwnedBannerView ({ BannerView, gate, requestKey, onAdLoaded, onAdFailedToLoad, onAdImpression, ...props }: {
+	BannerView: YandexAdsBridge['BannerView']
+	gate: BannerImpressionGate
+	requestKey: number
+	size: unknown
+	adRequest: { adUnitId: string }
+	style: object
+	onAdLoaded: () => void
+	onAdFailedToLoad: (event: unknown) => void
+	onAdImpression: () => void
+}) {
+	const [owner] = useState(() => gate.createOwner(requestKey))
+	useEffect(() => () => gate.releaseOwner(owner), [gate, owner])
+	return <BannerView {...props}
+		onAdLoaded={() => { if (gate.onLoaded(owner)) onAdLoaded() }}
+		onAdFailedToLoad={(event) => { if (gate.onFailed(owner)) onAdFailedToLoad(event) }}
+		onAdImpression={() => { if (gate.onImpression(owner)) onAdImpression() }}
+	/>
+}

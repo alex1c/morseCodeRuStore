@@ -18,6 +18,7 @@ export type BannerCallbackOwner = {
 export type BannerImpressionGate = {
 	/** Allocate a new native-instance owner for the given requestKey. */
 	createOwner: (requestKey: number) => BannerCallbackOwner
+	releaseOwner: (owner: BannerCallbackOwner) => void
 	onLoaded: (owner: BannerCallbackOwner) => boolean
 	onFailed: (owner: BannerCallbackOwner) => boolean
 	onImpression: (owner: BannerCallbackOwner) => boolean
@@ -31,9 +32,10 @@ export function createBannerImpressionGate (): BannerImpressionGate {
 	let nextInstanceId = 1
 	let active: BannerCallbackOwner | null = null
 	let impressedForActiveLoad = false
+	const released = new WeakSet<BannerCallbackOwner>()
 
 	const isCurrentEpoch = (owner: BannerCallbackOwner): boolean =>
-		owner.epoch === epoch
+		owner.epoch === epoch && !released.has(owner)
 
 	return {
 		createOwner (requestKey) {
@@ -42,6 +44,10 @@ export function createBannerImpressionGate (): BannerImpressionGate {
 				instanceId: nextInstanceId++,
 				epoch,
 			}
+		},
+
+		releaseOwner (owner) {
+			released.add(owner)
 		},
 
 		onLoaded (owner) {

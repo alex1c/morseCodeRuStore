@@ -2,7 +2,7 @@
 
 Reference: ForestMusic DevTools **1.5.8** (`8492b2d`). Do **not** update DevTools main without approval.
 
-## Confirmed reusable standards (accepted in Morse)
+## Historical R1.2 proposals (superseded by R1.3 findings)
 
 1. Preload-first interstitial with load watchdog (create+loadAd timeout → retry).
 2. Discriminated present result with explicit `continuation: safe|unsafe`.
@@ -26,3 +26,5 @@ Reference: ForestMusic DevTools **1.5.8** (`8492b2d`). Do **not** update DevTool
 ## Possible Calendar inheritances
 
 Same as R1.1 feedback: nav-lock across load, stale opportunity, banner blur keep-alive, soft identity, nonexistent AppMetrica permission method names.
+
+Current evidence and remaining native limits: devtools-feedback-r1.3.md and remediation-report-r1.3.md. Do not treat this historical list as independent acceptance.

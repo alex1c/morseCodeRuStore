@@ -1,4 +1,4 @@
-# Advertising architecture — Morse Trainer Phase R1.2
+# Advertising architecture — Morse Trainer Phase R1.3
 
 ## Stack
 
@@ -32,8 +32,12 @@ Per-operation tokens (no shared mutable release slot). Vibration/flashlight wait
 
 ## Identity validation
 
-`validate:release:production` → `--strict-production` parses `ads.ts` + runtime helper. Soft validate with `APP_VARIANT=production` fails closed.
+`npm run build:production:rustore` runs strict validation before prebuild/build. Validator executes real TypeScript getters against resolved Expo configuration; QA uses the actual applicationId plugin. Real artifact inspection remains mandatory.
 
 ## QA build
 
 Isolated TEMP workspace; owner `android/` never deleted.
+
+## R1.3 ownership and bounded recovery
+
+See remediation-report-r1.3.md for evidence. Terminal watchdog starts before show invocation; a pending native show Promise cannot retain navigation after dismiss. Active show ownership (not just unsafe) survives provider lifecycle. Native banner callbacks close over their mount owner. Retry episodes are placement/process owned and pause while detached. Preload reuses one loader, cancels timed-out requests, and bounds unresolved native work at two. Playback protects the asynchronous preparation phase too.

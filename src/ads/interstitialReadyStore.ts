@@ -13,7 +13,7 @@ import { getOptionalSdkPermissions } from '@/src/privacy/optional-sdk-sync'
 
 import { normalizeAdErrorBucket, latencyBucketMs } from './errorBuckets'
 import type { InterstitialAdLike } from './interstitialLifecycle'
-import { loadYandexAds } from './yandexAdsNative'
+import { loadYandexAds, type YandexAdsBridge } from './yandexAdsNative'
 import { ADS_ELIGIBILITY_REASONS } from './eligibilityReasons'
 
 /** Total budget for InterstitialAdLoader.create + loadAd. */
@@ -44,6 +44,46 @@ let activeShowGeneration = 0
 let disposed = false
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 let preloadWatchdog: ReturnType<typeof setTimeout> | null = null
+type Loader = Awaited<ReturnType<YandexAdsBridge['InterstitialAdLoader']['create']>>
+let cachedLoader: Loader | null = null
+let creatingLoader: Promise<Loader> | null = null
+let loaderEpoch = 0
+let appActive = true
+let runtimeReady = false
+// Cancellation in RN 8.7.0 may leave the JS Promise pending. Keep a hard bound.
+const unresolvedLoads = new Set<symbol>()
+const cancelledLoads = new Set<symbol>()
+const MAX_UNRESOLVED_LOADS = 2
+
+function cancelNativeLoad (): void {
+	const needsCancellation = [...unresolvedLoads].some(id => !cancelledLoads.has(id))
+	if (!cachedLoader || !needsCancellation) return
+	for (const id of unresolvedLoads) cancelledLoads.add(id)
+	try { void cachedLoader?.cancelLoading?.().catch(() => undefined) } catch { /* best effort */ }
+}
+function resumeAfterSettlement (): void {
+	if (!disposed && appActive && !activeShowGeneration && !unsafeFullscreen &&
+		phase === 'retry_wait' && retryTimer == null) preloadInterstitialAd({ force: true })
+}
+function getLoader (sdk: YandexAdsBridge): Promise<Loader> {
+	if (cachedLoader) return Promise.resolve(cachedLoader)
+	if (creatingLoader) return creatingLoader
+	const epoch = loaderEpoch
+	creatingLoader = sdk.InterstitialAdLoader.create().then(loader => {
+		if (epoch === loaderEpoch) {
+			cachedLoader = loader
+			creatingLoader = null
+			queueMicrotask(resumeAfterSettlement)
+		} else {
+			try { void loader.cancelLoading?.().catch(() => undefined) } catch { /* stale test/runtime */ }
+		}
+		return loader
+	}, error => {
+		if (epoch === loaderEpoch) creatingLoader = null
+		throw error
+	})
+	return creatingLoader
+}
 const listeners = new Set<StoreListener>()
 
 /**
@@ -73,7 +113,7 @@ export function isInterstitialReady (): boolean {
 }
 
 export function isInterstitialShowUnsafe (): boolean {
-	return unsafeFullscreen || phase === 'unsafe'
+	return activeShowGeneration !== 0 || unsafeFullscreen || phase === 'unsafe'
 }
 
 export function subscribeInterstitialStore (
@@ -110,9 +150,10 @@ function schedulePreloadRetry (reason: string): void {
 		reason,
 		error_bucket: reason === 'preload_timeout' ? 'timeout' : 'sdk_error',
 	})
+	if (!appActive || disposed || unresolvedLoads.size >= MAX_UNRESOLVED_LOADS) return
 	retryTimer = setTimeout(() => {
 		retryTimer = null
-		if (!disposed && !unsafeFullscreen) {
+		if (!disposed && appActive && !unsafeFullscreen && !activeShowGeneration) {
 			preloadInterstitialAd({ force: true })
 		}
 	}, INTERSTITIAL_PRELOAD_RETRY_MS)
@@ -153,21 +194,22 @@ function recoverFromUnsafeTerminal (
 export function preloadInterstitialAd (options: {
 	force?: boolean
 } = {}): void {
-	if (disposed || unsafeFullscreen) {
+	if (disposed || !runtimeReady || !appActive || unsafeFullscreen || activeShowGeneration !== 0) {
 		return
 	}
 	if (!getOptionalSdkPermissions().adsAllowed) {
 		return
 	}
-	if (phase === 'loading' || phase === 'ready' || phase === 'showing') {
-		if (!options.force) {
-			return
-		}
-	}
+	if (phase === 'loading' || phase === 'ready' || phase === 'showing') return
 	if (phase === 'retry_wait' && !options.force) {
 		return
 	}
 	if (phase === 'unsafe') {
+		return
+	}
+
+	if (unresolvedLoads.size >= MAX_UNRESOLVED_LOADS || creatingLoader) {
+		setPhase('retry_wait')
 		return
 	}
 
@@ -223,6 +265,7 @@ export function preloadInterstitialAd (options: {
 		timedOut = true
 		// Invalidate this load operation — late success/failure ignored.
 		loadGeneration += 1
+		cancelNativeLoad()
 		readyAd = null
 		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
 			store,
@@ -239,11 +282,20 @@ export function preloadInterstitialAd (options: {
 
 	void (async () => {
 		try {
-			const loader = await sdk.InterstitialAdLoader.create()
+			const loader = await getLoader(sdk)
 			if (timedOut || disposed || generation !== loadGeneration) {
 				return
 			}
-			const ad = await loader.loadAd({ adUnitId: unitId })
+			const pending = Symbol('native-load')
+			unresolvedLoads.add(pending)
+			let ad: InterstitialAdLike
+			try {
+				ad = await loader.loadAd({ adUnitId: unitId })
+			} finally {
+				unresolvedLoads.delete(pending)
+				cancelledLoads.delete(pending)
+				queueMicrotask(resumeAfterSettlement)
+			}
 			if (timedOut || disposed || generation !== loadGeneration) {
 				return
 			}
@@ -329,7 +381,7 @@ export async function presentReadyInterstitial (options: {
 	const terminalTimeoutMs =
 		options.terminalTimeoutMs ?? INTERSTITIAL_TERMINAL_TIMEOUT_MS
 
-	if (unsafeFullscreen || phase === 'unsafe') {
+	if (activeShowGeneration !== 0 || unsafeFullscreen || phase === 'unsafe') {
 		return {
 			kind: 'not_shown',
 			reason: 'FULLSCREEN_UNSAFE',
@@ -468,14 +520,14 @@ export async function presentReadyInterstitial (options: {
 		preloadInterstitialAd({ force: true })
 		settleAwaiter({
 			kind: 'completed',
-			impressed: wasImpressed || wasShown,
+			impressed: wasImpressed,
 			continuation: 'safe',
 			countTowardSessionCap: true,
 		})
 	}
 
 	ad.onAdShown = () => {
-		if (wasShown) {
+		if (showGen !== activeShowGeneration || wasShown) {
 			return
 		}
 		wasShown = true
@@ -488,7 +540,7 @@ export async function presentReadyInterstitial (options: {
 		})
 	}
 	ad.onAdImpression = () => {
-		if (wasImpressed) {
+		if (showGen !== activeShowGeneration || wasImpressed) {
 			return
 		}
 		wasImpressed = true
@@ -514,30 +566,7 @@ export async function presentReadyInterstitial (options: {
 		onTerminal('failed_to_show', error)
 	}
 
-	try {
-		await ad.show()
-	} catch (error) {
-		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
-			store,
-			format: 'interstitial',
-			trigger,
-			error_bucket: normalizeAdErrorBucket(error),
-			outcome: 'show_rejected',
-			result: correlation,
-		})
-		if (showGen === activeShowGeneration) {
-			activeShowGeneration = 0
-			setPhase('idle')
-			preloadInterstitialAd({ force: true })
-		}
-		return {
-			kind: 'not_shown',
-			reason: ADS_ELIGIBILITY_REASONS.LOAD_FAILED,
-			continuation: 'safe',
-		}
-	}
-
-	// show() accepted — wait for terminal or timeout. Listeners stay attached.
+	// Arm before native invocation: Android 8.7.0 may never resolve show().
 	const timeoutId = setTimeout(() => {
 		if (awaiterSettled) {
 			return
@@ -563,6 +592,22 @@ export async function presentReadyInterstitial (options: {
 		})
 	}, terminalTimeoutMs)
 
+
+	const rejectShow = (error: unknown) => {
+		// A terminal event wins over later Promise rejection (including timeout recovery).
+		if (showGen !== activeShowGeneration || awaiterSettled) return
+		trackAnalyticsEvent(ANALYTICS_EVENTS.INTERSTITIAL_FAILED, {
+			store, format: 'interstitial', trigger,
+			error_bucket: normalizeAdErrorBucket(error), outcome: 'show_rejected', result: correlation,
+		})
+		onTerminal('failed_to_show', error)
+	}
+	try {
+		void Promise.resolve(ad.show()).catch(rejectShow)
+	} catch (error) {
+		rejectShow(error)
+	}
+
 	const result = await awaiter
 	clearTimeout(timeoutId)
 	return result
@@ -570,6 +615,7 @@ export async function presentReadyInterstitial (options: {
 
 export function invalidateReadyInterstitial (): void {
 	loadGeneration += 1
+	cancelNativeLoad()
 	clearPreloadWatchdog()
 	readyAd = null
 	clearRetryTimer()
@@ -580,12 +626,13 @@ export function invalidateReadyInterstitial (): void {
 
 export function disposeInterstitialStore (): void {
 	disposed = true
+	cancelNativeLoad()
 	loadGeneration += 1
 	clearPreloadWatchdog()
 	clearRetryTimer()
 	readyAd = null
 	// Keep unsafeFullscreen — fullscreen ownership outlives provider.
-	setPhase(unsafeFullscreen ? 'unsafe' : 'disposed')
+	setPhase(unsafeFullscreen ? 'unsafe' : activeShowGeneration !== 0 ? 'showing' : 'disposed')
 }
 
 /**
@@ -597,14 +644,21 @@ export function reopenInterstitialStore (): void {
 	clearRetryTimer()
 	clearPreloadWatchdog()
 	readyAd = null
-	if (unsafeFullscreen) {
-		setPhase('unsafe')
+	if (activeShowGeneration !== 0 || unsafeFullscreen) {
+		setPhase(unsafeFullscreen ? 'unsafe' : 'showing')
 		return
 	}
 	setPhase('idle')
 }
 
 export function resetInterstitialStoreForTests (): void {
+	loaderEpoch += 1
+	cachedLoader = null
+	creatingLoader = null
+	unresolvedLoads.clear()
+	cancelledLoads.clear()
+	appActive = true
+	runtimeReady = true
 	disposed = false
 	unsafeFullscreen = false
 	loadGeneration = 0
@@ -622,8 +676,26 @@ export function injectReadyInterstitialForTests (
 	ad: InterstitialAdLike,
 ): void {
 	disposed = false
-	if (!unsafeFullscreen) {
+	if (!unsafeFullscreen && activeShowGeneration === 0) {
 		readyAd = ad
 		setPhase('ready')
 	}
+}
+
+/** Called by AdsProvider; foreground is a recovery signal, never fullscreen closure. */
+export function setInterstitialAppActive (active: boolean): void {
+	appActive = active
+	if (!active) {
+		// An existing request may finish; do not manufacture uncancellable orphan
+		// Promises on every ordinary background transition. Never start new work.
+		clearRetryTimer()
+	} else if (!disposed && !activeShowGeneration && !unsafeFullscreen) {
+		preloadInterstitialAd({ force: true })
+	}
+}
+
+/** Foreground cannot bypass the consent-ordered SDK initialization boundary. */
+export function setInterstitialRuntimeReady (ready: boolean): void {
+	runtimeReady = ready
+	if (!ready) clearRetryTimer()
 }

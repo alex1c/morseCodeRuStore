@@ -1,101 +1,54 @@
-/**
- * Resolve monetization identity the same way production runtime does,
- * reading unit strings from src/config/ads.ts (single source of truth).
- *
- * Usage: node scripts/resolve-runtime-ads-identity.cjs production|qa|development
- */
-
+/** Execute real TypeScript runtime getters against resolved Expo config. No selection model. */
 const fs = require('fs')
 const path = require('path')
-
+const ts = require('typescript')
+const { getConfig } = require('@expo/config')
 const root = path.join(__dirname, '..')
-const adsSource = fs.readFileSync(path.join(root, 'src/config/ads.ts'), 'utf8')
 
-function extractObjectString (objectName, key) {
-	const obj = adsSource.match(
-		new RegExp(`export const ${objectName}\\s*=\\s*\\{([\\s\\S]*?)\\n\\}`),
-	)
-	if (!obj) {
-		throw new Error(`missing ${objectName}`)
-	}
-	const hit = obj[1].match(new RegExp(`${key}:\\s*'([^']+)'`))
-	if (!hit) {
-		throw new Error(`missing ${objectName}.${key}`)
-	}
-	return hit[1]
+function resolveRuntimeIdentity () {
+ const config = getConfig(root, { skipSDKVersionRequirement: true }).exp
+ const cache = new Map()
+ function execute (filename) {
+  filename = path.resolve(filename)
+  if (cache.has(filename)) return cache.get(filename).exports
+  const mod = { exports: {} }
+  cache.set(filename, mod)
+  const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+   fileName: filename,
+  }).outputText
+  const localRequire = id => {
+   if (id === 'expo-constants') return { expoConfig: config }
+   if (id.startsWith('@/')) return execute(path.join(root, id.slice(2) + '.ts'))
+   if (id.startsWith('.')) return execute(path.resolve(path.dirname(filename), id + '.ts'))
+   throw new Error('unexpected runtime dependency: ' + id)
+  }
+  new Function('require', 'module', 'exports', code)(localRequire, mod, mod.exports)
+  return mod.exports
+ }
+ const ads = execute(path.join(root, 'src/config/ads.ts'))
+ const identity = execute(path.join(root, 'src/config/app-identity.ts'))
+ const store = execute(path.join(root, 'src/config/active-store.ts'))
+ // Exercise the actual QA Gradle plugin, without prebuild or writing native files.
+ const pluginModule = { exports: {} }
+ const template = `android { defaultConfig { applicationId "${config.android.package}" } }`
+ new Function('require', 'module', 'exports', fs.readFileSync(path.join(root, 'plugins/withQaApplicationId.js'), 'utf8'))(
+  id => {
+   if (id !== '@expo/config-plugins') throw new Error(id)
+   return { createRunOncePlugin: fn => fn, withAppBuildGradle: (c, fn) => fn({ ...c, modResults: { contents: template } }) }
+  }, pluginModule, pluginModule.exports,
+ )
+ const gradle = pluginModule.exports(config).modResults?.contents || template
+ const applicationId = gradle.match(/applicationId\s+['"]([^'"]+)['"]/)?.[1]
+ return {
+  variant: identity.resolveAuthoritativeAppVariant(), store: store.getActiveStoreId(),
+  package: config.android.package, applicationId, version: config.version, versionCode: config.android.versionCode,
+  banner: ads.resolveBannerUnitId('home'), interstitial: ads.resolveInterstitialUnitId(),
+  rewarded: ads.getRewardedAdUnitId(), appMetrica: ads.getAppMetricaApiKey(), demo: ads.isAdsTestMode(),
+ }
 }
-
-function extractAppMetricaKey () {
-	const hit = adsSource.match(
-		/export const APPMETRICA_PRODUCTION_API_KEY\s*=\s*\n?\s*'([^']+)'/,
-	)
-	if (!hit) {
-		throw new Error('missing APPMETRICA_PRODUCTION_API_KEY')
-	}
-	return hit[1]
-}
-
-/**
- * Mirror isMonetizationProductionBuild / getter selection from ads.ts.
- * Also verify getter source still references production constants.
- */
-function resolve (variant) {
-	const production = variant === 'production'
-	const banner = production
-		? extractObjectString('PRODUCTION_AD_UNITS', 'banner')
-		: extractObjectString('YANDEX_DEMO_AD_UNITS', 'banner')
-	const interstitial = production
-		? extractObjectString('PRODUCTION_AD_UNITS', 'interstitial')
-		: extractObjectString('YANDEX_DEMO_AD_UNITS', 'interstitial')
-	const appMetrica = production
-		? extractAppMetricaKey()
-		: '00000000-0000-0000-0000-000000000000'
-
-	// Guard against getter mutations that ignore PRODUCTION_AD_UNITS.
-	if (production) {
-		if (
-			!/function getBannerAdUnitId[\s\S]*PRODUCTION_AD_UNITS\.banner/.test(
-				adsSource,
-			)
-		) {
-			throw new Error('getBannerAdUnitId mutated away from PRODUCTION_AD_UNITS.banner')
-		}
-		if (
-			!/function getAppMetricaApiKey[\s\S]*APPMETRICA_PRODUCTION_API_KEY/.test(
-				adsSource,
-			)
-		) {
-			throw new Error('getAppMetricaApiKey mutated away from production key')
-		}
-		// Detect unconditional demo return inside production getters.
-		const bannerFn = adsSource.match(
-			/export function getBannerAdUnitId[\s\S]*?(?=\nexport |$)/,
-		)?.[0] ?? ''
-		if (
-			bannerFn.includes(`return '${extractObjectString('YANDEX_DEMO_AD_UNITS', 'banner')}'`) &&
-			!bannerFn.includes('if (!production)')
-		) {
-			throw new Error('getBannerAdUnitId returns demo without production guard')
-		}
-	}
-
-	return {
-		variant,
-		banner,
-		interstitial,
-		appMetrica,
-		demo: !production,
-	}
-}
-
-const variant = (process.argv[2] || process.env.APP_VARIANT || 'development')
-	.trim()
-	.toLowerCase()
-
-try {
-	const out = resolve(variant)
-	process.stdout.write(`${JSON.stringify(out)}\n`)
-} catch (error) {
-	process.stderr.write(String(error && error.message ? error.message : error))
-	process.exit(1)
+module.exports = { resolveRuntimeIdentity }
+if (require.main === module) {
+ try { process.stdout.write(JSON.stringify(resolveRuntimeIdentity()) + '\n') }
+ catch (error) { console.error(error.message); process.exitCode = 1 }
 }

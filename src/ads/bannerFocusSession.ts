@@ -33,9 +33,9 @@ export type BannerFocusSession = {
 	hasFailed: () => boolean
 }
 
-export function createBannerFocusSession (): BannerFocusSession {
+export function createBannerFocusSession (previousFailure = false): BannerFocusSession {
 	let focused = false
-	let failed = false
+	let failed = previousFailure
 	let disposed = false
 	let requestKey = 0
 	let loadStartCount = 0

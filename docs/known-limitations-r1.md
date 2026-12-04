@@ -1,18 +1,11 @@
-# Known limitations — Phase R1.2
+# Known limitations - Phase R1.3
 
-## Code vs physical QA
-
-- Missing terminal recovery is verified in Jest with mock ads. **Physical device** must confirm: real open fullscreen, system-dismiss without callback, and late SDK dismiss after app-side timeout.
-- Banner refocus is proven via `bannerFocusSession` + BannerAdSlot ownership rules. Full React Navigation dual-screen BannerView count should be confirmed on device.
-- Mock native bridge ≠ physical Yandex SDK.
-
-## Documented contracts (not bugs)
-
-- Unsafe fullscreen blocks further interstitials until matching terminal recovery or process restart — training is not permanently disabled by policy, but interstitial shows stay blocked while unsafe.
-- Cancelled opportunities never auto-continue after late terminal.
-- App-level `BANNER_REQUESTED` ≠ every SDK-managed refresh.
-- Expo package drift (11 packages) and 2 extraneous npm packages remain baseline — not updated in R1.2.
-
-## Artifact gate
-
-Post-build AAB identity validation is specified; production AAB not built in this phase.
+- Physical Yandex SDK verification remains required. Unit/renderer tests do not prove OPPO/native lifecycle behavior.
+- Installed Android RN 8.7.0 showAd can leave show Promise pending on success. The application now settles by terminal callbacks, with watchdog installed before invocation.
+- If no matching terminal ever arrives, the bridge has no public fullscreen state query. Unsafe is preserved; affected advertising transitions cannot safely continue until terminal/process restart. Back behavior and system dismissal require device QA. No timer pretends to close a native fullscreen.
+- Native loader is reused; pending create is single-flight, unresolved loads are bounded at two. Cancellation is best effort and may not settle JS Promises. Permanent loss of create or both load completions requires native settlement/process restart. Ordinary rejected network loads recover after 30s, and no new work starts in background.
+- No public InterstitialAd disposal API exists in the installed JS bridge. Cancellation and generation guards are used; native resource behavior still requires device verification.
+- Banner failure episode is per placement/JS runtime: initial + 30/60/120, then exhausted across navigation/keyboard/full component remount. Success resets the episode. A new JS process starts a new runtime budget.
+- App-level banner request events are not every SDK-managed refresh. SDK impressions are not assumed identical to visible impressions in the RСЯ dashboard.
+- Existing 11 Expo compatibility recommendations and two extraneous npm packages are unchanged baseline items.
+- Real APK/AAB was not built in R1.3. Artifact identity/permissions/dependencies/signing/checksum and standalone QA isolation remain release gates.

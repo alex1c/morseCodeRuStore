@@ -50,7 +50,8 @@
     "prepare:icons": "node scripts/prepare-release-icons.cjs",
     "validate:release": "node scripts/validate-release-config.cjs",
     "validate:release:production": "node scripts/validate-release-config.cjs --strict-production",
-    "validate:release:qa": "node scripts/validate-release-config.cjs --qa"
+    "validate:release:qa": "node scripts/validate-release-config.cjs --qa",
+    "build:production:rustore": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-production-aab.ps1"
   },
   "private": true
 }

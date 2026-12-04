@@ -59,6 +59,8 @@ import {
 import { tryShowInterstitial } from './interstitialController'
 import {
 	disposeInterstitialStore,
+	setInterstitialAppActive,
+	setInterstitialRuntimeReady,
 	preloadInterstitialAd,
 	reopenInterstitialStore,
 } from './interstitialReadyStore'
@@ -213,6 +215,7 @@ export function AdsProvider ({ children }: AdsProviderProps) {
 	useEffect(() => {
 		const onAppState = (next: AppStateStatus) => {
 			const active = next === 'active'
+			setInterstitialAppActive(active)
 			patchSessionRef(sessionRef, setSession, (current) =>
 				setAppActive(current, active),
 			)
@@ -263,6 +266,7 @@ export function AdsProvider ({ children }: AdsProviderProps) {
 		let cancelled = false
 		// Re-open store after prior dispose (consent revoke / remount).
 		reopenInterstitialStore()
+		setInterstitialRuntimeReady(false)
 		void (async () => {
 			const store = getActiveStoreId()
 			// Reset gates asynchronously before initialize (avoids sync setState-in-effect).
@@ -305,6 +309,7 @@ export function AdsProvider ({ children }: AdsProviderProps) {
 					outcome: 'ok',
 				})
 				// Background preload — never awaited on user navigation.
+				setInterstitialRuntimeReady(true)
 				preloadInterstitialAd({ force: true })
 			} catch {
 				if (!cancelled && generation === initGeneration.current) {
@@ -322,6 +327,7 @@ export function AdsProvider ({ children }: AdsProviderProps) {
 		return () => {
 			cancelled = true
 			initGeneration.current += 1
+			setInterstitialRuntimeReady(false)
 			cancelActiveAdOpportunity('provider_teardown')
 			disposeInterstitialStore()
 		}

@@ -265,11 +265,11 @@ export function createMorseOutputController (): MorseOutputController {
 
 	return {
 		async play (request) {
-			await stopInternal()
-			// Local token per play — never stored in a shared mutable slot.
+			// Protect even the asynchronous stop/prepare phase of this operation.
 			const release = acquirePlaybackProtection()
-			const gen = generation
 			try {
+				await stopInternal()
+				const gen = generation
 				let result: MorseOutputResult
 				if (request.mode === 'audio') {
 					result = await playAudio(request, gen)

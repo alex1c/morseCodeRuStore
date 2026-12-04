@@ -31,6 +31,7 @@ export type YandexAdsBridge = {
 	}
 	InterstitialAdLoader: {
 		create: () => Promise<{
+			cancelLoading?: () => Promise<void>
 			loadAd: (params: { adUnitId: string }) => Promise<{
 				show: () => Promise<void>
 				onAdShown?: (() => void) | null
