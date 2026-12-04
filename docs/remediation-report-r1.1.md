@@ -10,7 +10,7 @@ Codex Phase R1 REJECT findings R1-01…R1-12 remediated on `release/rustore-1.1.
 |--|--|
 | Start (audited) | `c9bc077244d1283af1dd1d4d2371d00b9c6ff468` |
 | Branch | `release/rustore-1.1.0` |
-| Final | _(filled after push)_ |
+| Final | `babfcce` (pre-push; confirm after origin update) |
 
 ## Remediation matrix
 
