@@ -33,7 +33,8 @@ export function createExpoAudioMorseAudioService (): MorseAudioService {
 	let liveToneActive = false
 	let cancelFlag = { cancelled: false }
 
-	const unloadSound = async () => {
+	const unloadSound = async (owner?: AudioPlayer | null) => {
+		if (owner !== undefined && owner !== activeSound) return
 		if (!activeSound) {
 			return
 		}
@@ -66,9 +67,14 @@ export function createExpoAudioMorseAudioService (): MorseAudioService {
 		timeline: MorseTimeline,
 		options: Pick<MorseAudioPlayOptions, 'frequencyHz'>,
 	) => {
-		await stop()
-		const myGeneration = generation
-		cancelFlag = { cancelled: false }
+		const myGeneration = ++generation
+		cancelFlag.cancelled = true
+		const ownedCancel = { cancelled: false }
+		cancelFlag = ownedCancel
+		await unloadLiveTone()
+		await unloadSound()
+		if (myGeneration !== generation) return
+		let ownedSound: AudioPlayer | null = null
 		playing = true
 
 		try {
@@ -85,11 +91,11 @@ export function createExpoAudioMorseAudioService (): MorseAudioService {
 
 		try {
 			for (const event of timeline.events) {
-				if (cancelFlag.cancelled || myGeneration !== generation) {
+				if (ownedCancel.cancelled || myGeneration !== generation) {
 					break
 				}
 				if (event.type === 'silence') {
-					await cancellableDelay(event.durationMs, cancelFlag)
+					await cancellableDelay(event.durationMs, ownedCancel)
 					continue
 				}
 
@@ -100,27 +106,31 @@ export function createExpoAudioMorseAudioService (): MorseAudioService {
 				const sound = createAudioPlayer(uri, { keepAudioSessionActive: false })
 				sound.volume = 1
 				sound.play()
-				if (cancelFlag.cancelled || myGeneration !== generation) {
+				if (ownedCancel.cancelled || myGeneration !== generation) {
 					sound.pause()
 					sound.remove()
 					break
 				}
+				ownedSound = sound
 				activeSound = sound
-				await cancellableDelay(event.durationMs, cancelFlag)
-				await unloadSound()
+				await cancellableDelay(event.durationMs, ownedCancel)
+				await unloadSound(ownedSound)
 			}
 		} finally {
 			if (myGeneration === generation) {
 				playing = false
 			}
-			await unloadSound()
+			await unloadSound(ownedSound)
 		}
 	}
 
 	const startTone = async (frequencyHz: number) => {
 		// Stop any sequence playback before live key tone.
-		await stop()
-		const myGeneration = generation
+		const myGeneration = ++generation
+		cancelFlag.cancelled = true
+		await unloadLiveTone()
+		await unloadSound()
+		if (myGeneration !== generation) return
 		try {
 			await setAudioModeAsync({
 				playsInSilentMode: true,

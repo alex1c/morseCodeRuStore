@@ -261,9 +261,9 @@ export function TranslatorScreen () {
 	}
 
 	const handleStop = async () => {
-		playGenerationRef.current += 1
+		const stopGen = ++playGenerationRef.current
 		await output.stop()
-		setPlaying(false)
+		if (playGenerationRef.current === stopGen) setPlaying(false)
 	}
 
 	const inputAccessibilityLabel =
@@ -445,6 +445,12 @@ export function TranslatorScreen () {
 					)
 				})}
 			</View>
+
+			{settings.outputMode === 'flashlight' ? (
+    <Text style={[styles.tip, { color: colors.textSecondary }]}>
+     После выдачи доступа к камере нажмите «Воспроизвести» ещё раз.
+    </Text>
+   ) : null}
 
 			{flashlightCapNote ? (
 				<Text style={[styles.tip, { color: colors.textSecondary }]}>

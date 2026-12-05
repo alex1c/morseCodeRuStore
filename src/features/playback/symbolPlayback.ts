@@ -139,6 +139,7 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 	})
 	const timers: number[] = []
 	let playing = false
+	let generation = 0
 	/** Active operation releases — stop() frees only these owned tokens. */
 	const activeReleases = new Set<() => void>()
 
@@ -148,6 +149,7 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 	}
 
 	const stop = async () => {
+		generation += 1
 		clearTimers()
 		playing = false
 		for (const release of activeReleases) {
@@ -162,6 +164,7 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		options: PlaybackTimingOptions,
 		onActiveElement?: (index: number) => void,
 	) => {
+		const gen = ++generation
 		clearTimers()
 		// Own token per operation — never overwrite another op's release fn.
 		const release = acquirePlaybackProtection()
@@ -184,17 +187,19 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 					frequencyHz: options.frequencyHz,
 				})
 			})
-			onActiveElement?.(-1)
+			if (gen === generation) onActiveElement?.(-1)
 			return { ok: true as const }
 		} catch {
-			onActiveElement?.(-1)
+			if (gen === generation) onActiveElement?.(-1)
 			return {
 				ok: false as const,
 				error: 'Не удалось воспроизвести сигнал. Попробуйте ещё раз.',
 			}
 		} finally {
-			playing = false
-			clearTimers()
+			if (gen === generation) {
+				playing = false
+				clearTimers()
+			}
 			if (activeReleases.delete(release)) {
 				release()
 			}
@@ -207,6 +212,7 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 		options: PlaybackTimingOptions,
 		onActiveCharacterIndex?: (index: number) => void,
 	) => {
+		const gen = ++generation
 		clearTimers()
 		const release = acquirePlaybackProtection()
 		activeReleases.add(release)
@@ -230,17 +236,19 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 					frequencyHz: options.frequencyHz,
 				})
 			})
-			onActiveCharacterIndex?.(-1)
+			if (gen === generation) onActiveCharacterIndex?.(-1)
 			return { ok: true as const }
 		} catch {
-			onActiveCharacterIndex?.(-1)
+			if (gen === generation) onActiveCharacterIndex?.(-1)
 			return {
 				ok: false as const,
 				error: 'Не удалось воспроизвести сигнал. Попробуйте ещё раз.',
 			}
 		} finally {
-			playing = false
-			clearTimers()
+			if (gen === generation) {
+				playing = false
+				clearTimers()
+			}
 			if (activeReleases.delete(release)) {
 				release()
 			}

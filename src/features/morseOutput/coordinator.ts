@@ -3,11 +3,11 @@
  * All modes share canonical domain timelines.
  *
  * Ownership rules:
- * - Each play() owns a monotonic generation from the first await until settle.
- * - Stop / background / superseding play bump generation and cancel only that work.
+ * - Each play() owns one cancellable operation from invocation until settle.
+ * - Stop / background / superseding play cancel that operation before native cleanup.
  * - Stale completion must not rewrite a newer operation's UI or release its torch.
- * - AppState inactive during an in-flight camera permission prompt does not cancel
- *   the owning flashlight prepare (permission dialog looks like background).
+ * - Every AppState departure cancels its owner, including permission dialogs.
+ *   Grant returns to idle for an explicit retry without a process restart.
  */
 
 import { AppState, type AppStateStatus } from 'react-native'
@@ -89,334 +89,314 @@ export type MorseOutputController = {
 	dispose: () => void
 }
 
-type OwnedWaiter = {
-	gen: number
-	settle: () => void
+type OutputOperation = {
+
+ request: MorseOutputRequest
+
+ abort: AbortController
+
+ cancelled: Promise<void>
+
+ cancel: () => void
+
+ cleanup: Promise<void>
+
+ timers: Set<ReturnType<typeof setTimeout>>
+
+ release: () => void
+
 }
 
-/**
- * Create a shared output coordinator (one instance for tools UI).
- */
+
+
 export function createMorseOutputController (): MorseOutputController {
-	const audio = createSymbolPlaybackController()
-	let generation = 0
-	let active: MorseOutputMode | null = null
-	const flashTimers: number[] = []
-	let appSub: { remove: () => void } | null = null
-	/** Per-generation waiter — stop settles only matching ops. */
-	let activeWaiter: OwnedWaiter | null = null
-	/**
-	 * Nested count: flashlight prepare may open the system permission dialog,
-	 * which flips AppState to inactive without a user-intended cancel.
-	 */
-	let suppressAppStateStopDepth = 0
-	/** Generation currently allowed to emit onProgress to the UI. */
-	let progressOwnerGen = 0
 
-	const clearFlashTimers = () => {
-		flashTimers.forEach((id) => clearTimeout(id))
-		flashTimers.length = 0
-	}
+ const audio = createSymbolPlaybackController()
 
-	const settleWaiterIf = (gen?: number) => {
-		const waiter = activeWaiter
-		if (!waiter) {
-			return
-		}
-		if (gen !== undefined && waiter.gen !== gen) {
-			return
-		}
-		activeWaiter = null
-		waiter.settle()
-	}
+ let current: OutputOperation | null = null
 
-	const emitProgress = (
-		request: MorseOutputRequest,
-		gen: number,
-		playing: boolean,
-		mode: MorseOutputMode,
-	) => {
-		// Only the latest owning generation may drive UI progress.
-		if (playing) {
-			progressOwnerGen = gen
-			request.onProgress?.({ playing: true, mode })
-			return
-		}
-		if (progressOwnerGen === gen) {
-			request.onProgress?.({ playing: false, mode })
-		}
-	}
+ let disposed = false
 
-	const releaseTorchQuietly = async () => {
-		const torch = getTorchDriver()
-		if (!torch) {
-			return
-		}
-		try {
-			await torch.setTorch(false)
-		} catch {
-			// Still attempt release below.
-		}
-		try {
-			await torch.release()
-		} catch {
-			// Swallow driver errors on forced cleanup.
-		}
-	}
+ // Native teardown is ordered before the next native start. A stale async
 
-	const stopInternal = async () => {
-		generation += 1
-		clearFlashTimers()
-		settleWaiterIf()
-		getVibrationActuator().cancel()
-		await audio.stop()
-		await releaseTorchQuietly()
-		active = null
-	}
+ // release must never switch off a newer torch/audio owner.
 
-	const ensureAppGuard = () => {
-		if (appSub) {
-			return
-		}
-		appSub = AppState.addEventListener(
-			'change',
-			(state: AppStateStatus) => {
-				if (state !== 'active') {
-					if (suppressAppStateStopDepth > 0) {
-						return
-					}
-					void stopInternal()
-				}
-			},
-		)
-	}
+ let cleanupTail = Promise.resolve()
 
-	const playAudio = async (
-		request: MorseOutputRequest,
-		gen: number,
-	): Promise<MorseOutputResult> => {
-		active = 'audio'
-		emitProgress(request, gen, true, 'audio')
-		let result: MorseOutputResult
-		try {
-			if (request.code) {
-				result = await audio.playCode(
-					request.code,
-					request.timing,
-				)
-			} else if (request.text && request.alphabet) {
-				const { text } = truncateForPlayback(request.text)
-				result = await audio.playText(
-					text,
-					request.alphabet,
-					request.timing,
-					request.onActiveCharacterIndex,
-				)
-			} else {
-				result = { ok: false, error: 'Нет данных для воспроизведения.' }
-			}
-		} finally {
-			if (generation === gen) {
-				active = null
-			}
-			emitProgress(request, gen, false, 'audio')
-		}
-		if (generation !== gen) {
-			return { ok: true }
-		}
-		return result
-	}
+ const owns = (op: OutputOperation) => current === op && !op.abort.signal.aborted
 
-	const playVibration = async (
-		request: MorseOutputRequest,
-		gen: number,
-	): Promise<MorseOutputResult> => {
-		const { timeline } = resolveTimeline(request)
-		const pattern = timelineToVibrationPattern(timeline)
-		if (pattern.length < 2) {
-			return { ok: false, error: 'Пустой сигнал.' }
-		}
-		active = 'vibration'
-		emitProgress(request, gen, true, 'vibration')
-		getVibrationActuator().vibrate(pattern)
-		const total = timeline.totalDurationMs
-		await new Promise<void>((resolve) => {
-			activeWaiter = { gen, settle: resolve }
-			const id = setTimeout(() => {
-				if (activeWaiter?.settle === resolve) {
-					activeWaiter = null
-				}
-				resolve()
-			}, total) as unknown as number
-			flashTimers.push(id)
-		})
-		if (generation === gen) {
-			getVibrationActuator().cancel()
-			active = null
-		}
-		emitProgress(request, gen, false, 'vibration')
-		return { ok: true }
-	}
+ const cleanup = () => {
 
-	const playFlashlight = async (
-		request: MorseOutputRequest,
-		gen: number,
-	): Promise<MorseOutputResult> => {
-		const wpm = Math.min(
-			request.timing.characterWpm,
-			FLASHLIGHT_MAX_WPM,
-		)
-		const adjusted: MorseOutputRequest = {
-			...request,
-			timing: { ...request.timing, characterWpm: wpm },
-		}
-		const { timeline } = resolveTimeline(adjusted)
-		const torch = getTorchDriver()
-		if (!torch) {
-			return {
-				ok: false,
-				error:
-					'Фонарик недоступен на этом устройстве. Нужна камера с вспышкой.',
-			}
-		}
+  const torch = getTorchDriver()
 
-		// Permission dialog backgrounds the app; do not treat that as cancel.
-		suppressAppStateStopDepth += 1
-		let prepared: Awaited<ReturnType<typeof torch.prepare>>
-		try {
-			prepared = await torch.prepare()
-		} finally {
-			suppressAppStateStopDepth -= 1
-		}
+  try { getVibrationActuator().cancel() } catch { /* Continue independent cleanup. */ }
 
-		if (generation !== gen) {
-			await releaseTorchQuietly()
-			emitProgress(request, gen, false, 'flashlight')
-			return { ok: true }
-		}
-		if (!prepared.ok) {
-			emitProgress(request, gen, false, 'flashlight')
-			return { ok: false, error: prepared.error }
-		}
+  cleanupTail = cleanupTail.then(async () => {
 
-		active = 'flashlight'
-		emitProgress(request, gen, true, 'flashlight')
-		const pulses = timelineToBinaryPulses(timeline)
-		await new Promise<void>((resolve) => {
-			activeWaiter = { gen, settle: resolve }
-			for (const pulse of pulses) {
-				const id = setTimeout(() => {
-					if (generation !== gen) {
-						return
-					}
-					void torch.setTorch(pulse.on).catch(() => {
-						// Rejected native torch toggles must not crash playback.
-					})
-				}, pulse.atMs) as unknown as number
-				flashTimers.push(id)
-			}
-			const doneId = setTimeout(() => {
-				if (activeWaiter?.settle === resolve) {
-					activeWaiter = null
-				}
-				resolve()
-			}, timeline.totalDurationMs + 20) as unknown as number
-			flashTimers.push(doneId)
-		})
+   try { await audio.stop() } catch { /* Still release the torch. */ }
 
-		if (generation !== gen) {
-			emitProgress(request, gen, false, 'flashlight')
-			return { ok: true }
-		}
+   if (torch) {
 
-		try {
-			await torch.setTorch(false)
-		} catch {
-			// Still release below.
-		}
-		try {
-			await torch.release()
-		} catch {
-			// ignore
-		}
-		active = null
-		emitProgress(request, gen, false, 'flashlight')
-		return { ok: true }
-	}
+    try { await torch.setTorch(false) } catch { /* release is independent */ }
 
-	ensureAppGuard()
+    try { await torch.release() } catch { /* cleanup is best effort */ }
 
-	return {
-		async play (request) {
-			// Protect even the asynchronous stop/prepare phase of this operation.
-			const release = acquirePlaybackProtection()
-			// Claim ownership before the first await so concurrent stop cannot
-			// observe a window without a generation owner.
-			const gen = ++generation
-			progressOwnerGen = gen
-			try {
-				// Cancel prior work without bumping past this operation's gen.
-				clearFlashTimers()
-				settleWaiterIf()
-				getVibrationActuator().cancel()
-				await audio.stop()
-				await releaseTorchQuietly()
-				active = null
+   }
 
-				if (generation !== gen) {
-					emitProgress(request, gen, false, request.mode)
-					return { ok: true }
-				}
+  })
 
-				let result: MorseOutputResult
-				if (request.mode === 'audio') {
-					result = await playAudio(request, gen)
-				} else if (request.mode === 'vibration') {
-					result = await playVibration(request, gen)
-				} else {
-					result = await playFlashlight(request, gen)
-				}
-				return result
-			} catch {
-				// Only tear down if this operation still owns the controller.
-				if (generation === gen) {
-					await stopInternal()
-					emitProgress(request, gen, false, request.mode)
-					return {
-						ok: false,
-						error: 'Не удалось воспроизвести сигнал.',
-					}
-				}
-				// Superseded mid-flight: do not surface as a user-visible failure.
-				return { ok: true }
-			} finally {
-				release()
-			}
-		},
-		async stop () {
-			await stopInternal()
-		},
-		isPlaying: () => active != null || audio.isPlaying(),
-		activeMode: () => active,
-		dispose () {
-			void stopInternal()
-			appSub?.remove()
-			appSub = null
-		},
-	}
+  return cleanupTail
+
+ }
+
+ const cancel = (op: OutputOperation | null, barrier: Promise<void>) => {
+
+  if (!op) return
+
+  op.cleanup = barrier
+
+  op.timers.forEach(clearTimeout)
+
+  op.timers.clear()
+
+  op.abort.abort()
+
+  op.cancel()
+
+  op.request.onProgress?.({playing:false, mode:op.request.mode})
+
+ }
+
+ const stop = () => {
+
+  const old = current
+
+  current = null
+
+  const barrier = cleanup()
+
+  cancel(old, barrier)
+
+  return barrier
+
+ }
+
+ const appSub = AppState.addEventListener('change', (state: AppStateStatus) => {
+
+  // Permission dialogs may cancel the first attempt. The UI becomes ready
+
+  // for an explicit retry after grant; real background is never suppressed.
+
+  if (state !== 'active') void stop()
+
+ })
+
+ const wait = (op: OutputOperation, ms: number) => new Promise<void>(resolve => {
+
+  const id = setTimeout(() => { op.timers.delete(id); resolve() }, ms)
+
+  op.timers.add(id)
+
+ })
+
+ const run = async (op: OutputOperation): Promise<MorseOutputResult> => {
+
+  const request = op.request
+
+  await Promise.race([op.cleanup, op.cancelled])
+
+  if (!owns(op)) return {ok:true}
+
+  if (request.mode === 'audio') {
+
+   request.onProgress?.({playing:true,mode:'audio'})
+
+   const work = request.code
+
+    ? audio.playCode(request.code, request.timing)
+
+    : request.text && request.alphabet
+
+     ? audio.playText(truncateForPlayback(request.text).text, request.alphabet, request.timing,
+
+       index => { if (owns(op)) request.onActiveCharacterIndex?.(index) })
+
+     : Promise.resolve({ok:false as const,error:'Нет данных для воспроизведения.'})
+
+   return await Promise.race([work, op.cancelled.then(() => ({ok:true as const}))])
+
+  }
+
+  const adjusted = request.mode === 'flashlight'
+
+   ? {...request,timing:{...request.timing,characterWpm:Math.min(request.timing.characterWpm,FLASHLIGHT_MAX_WPM)}}
+
+   : request
+
+  const {timeline} = resolveTimeline(adjusted)
+
+  if (request.mode === 'vibration') {
+
+   const pattern = timelineToVibrationPattern(timeline)
+
+   if (pattern.length < 2) return {ok:false,error:'Пустой сигнал.'}
+
+   request.onProgress?.({playing:true,mode:'vibration'})
+
+   getVibrationActuator().vibrate(pattern)
+
+   await Promise.race([wait(op,timeline.totalDurationMs),op.cancelled])
+
+   return {ok:true}
+
+  }
+
+  const torch = getTorchDriver()
+
+  if (!torch) return {ok:false,error:'Фонарик недоступен на этом устройстве. Нужна камера с вспышкой.'}
+
+  const prepared = await Promise.race([
+
+   torch.prepare(op.abort.signal),
+
+   op.cancelled.then(() => null),
+
+  ])
+
+  if (!owns(op) || !prepared) return {ok:true}
+
+  if (!prepared.ok) return {ok:false,error:prepared.error}
+
+  request.onProgress?.({playing:true,mode:'flashlight'})
+
+  let fail!: (error: Error) => void
+
+  const failed = new Promise<never>((_,reject) => { fail=reject })
+
+  for (const pulse of timelineToBinaryPulses(timeline)) {
+
+   const id = setTimeout(() => {
+
+    op.timers.delete(id)
+
+    if (!owns(op)) return
+
+    void torch.setTorch(pulse.on).catch(fail)
+
+   },pulse.atMs)
+
+   op.timers.add(id)
+
+  }
+
+  await Promise.race([wait(op,timeline.totalDurationMs+20),op.cancelled,failed])
+
+  return {ok:true}
+
+ }
+
+ return {
+
+  async play(request) {
+
+   // Ownership and protection exist synchronously, before native preparation.
+
+   const release=acquirePlaybackProtection()
+
+   const old=current
+
+   current=null
+
+   const barrier=cleanup()
+
+   cancel(old,barrier)
+
+   let resolveCancel!: () => void
+
+   const cancelled=new Promise<void>(resolve => { resolveCancel=resolve })
+
+   const op: OutputOperation={request,release,cleanup:barrier,cancelled,cancel:resolveCancel,abort:new AbortController(),timers:new Set()}
+
+   current=op
+
+   try {
+
+    if (disposed) { await stop(); return {ok:true} }
+
+    return await run(op)
+
+   } catch {
+
+    return owns(op) ? {ok:false,error:'Не удалось воспроизвести сигнал.'} : {ok:true}
+
+   } finally {
+
+    if (owns(op)) {
+
+     current=null
+
+     op.cleanup=cleanup()
+
+     op.abort.abort()
+
+     op.timers.forEach(clearTimeout)
+
+     op.timers.clear()
+
+     request.onProgress?.({playing:false,mode:request.mode})
+
+    }
+
+    // Cancelled JS operations settle without waiting for late prepare/play
+
+    // promises, but protection remains until ordered native teardown finishes.
+
+    await op.cleanup
+
+    release()
+
+   }
+
+  },
+
+  stop,
+
+  isPlaying: () => current !== null,
+
+  activeMode: () => current?.request.mode ?? null,
+
+  dispose() { disposed=true; void stop(); appSub.remove() },
+
+ }
+
 }
+
+
 
 /** Shared singleton for Translator / Reference tools. */
+
 let shared: MorseOutputController | null = null
 
+
+
 export function getSharedMorseOutputController (): MorseOutputController {
+
 	if (!shared) {
+
 		shared = createMorseOutputController()
+
 	}
+
 	return shared
+
 }
 
+
+
 export function resetSharedMorseOutputControllerForTests (): void {
+
 	shared?.dispose()
+
 	shared = null
+
 }

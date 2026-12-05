@@ -220,7 +220,7 @@ describe('R1.5 Morse output ownership (QA-02 / QA-03)', () => {
 		controller.dispose()
 	})
 
-	test('flashlight: AppState inactive during permission prepare does not cancel', async () => {
+	test('flashlight: permission AppState cancels safely for an explicit retry', async () => {
 		const prepareGate: {
 			resolve: ((value: { ok: true }) => void) | null
 		} = { resolve: null }
@@ -245,7 +245,7 @@ describe('R1.5 Morse output ownership (QA-02 / QA-03)', () => {
 		appHandler?.('inactive')
 		prepareGate.resolve?.({ ok: true })
 		await task
-		expect(progress.includes(true)).toBe(true)
+		expect(progress.includes(true)).toBe(false)
 		expect(progress[progress.length - 1]).toBe(false)
 		expect(mock.log.some((e) => e.at === 'release')).toBe(true)
 		expect(getPlaybackProtectionDepth()).toBe(0)
@@ -366,7 +366,7 @@ describe('R1.5 Morse output ownership (QA-02 / QA-03)', () => {
 			code: ['dot'],
 			timing,
 		})
-		expect(result.ok).toBe(true)
+		expect(result.ok).toBe(false)
 		expect(mock.log.some((e) => e.at === 'release')).toBe(true)
 		expect(getPlaybackProtectionDepth()).toBe(0)
 		controller.dispose()

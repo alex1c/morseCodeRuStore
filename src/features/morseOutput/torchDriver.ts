@@ -10,7 +10,7 @@ export type TorchPermissionStatus =
 
 export type TorchDriver = {
 	/** Ensure camera/torch ready; request permission if needed. */
-	prepare: () => Promise<
+	prepare: (signal?: AbortSignal) => Promise<
 		{ ok: true } | { ok: false; status: TorchPermissionStatus; error: string }
 	>
 	setTorch: (on: boolean) => Promise<void>

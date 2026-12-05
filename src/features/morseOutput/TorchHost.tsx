@@ -41,7 +41,9 @@ export function TorchHost () {
 	const [sessionActive, setSessionActive] = useState(false)
 	const [torchOn, setTorchOn] = useState(false)
 	const [cameraReady, setCameraReady] = useState(false)
-	const readyWaiters = useRef<(() => void)[]>([])
+	const [sessionKey, setSessionKey] = useState(0)
+	const readyWaiters = useRef<{ ready: () => void; cancel: () => void }[]>([])
+	const prepareGeneration = useRef(0)
 	/** Latest permission snapshot — avoids re-registering the driver on grant. */
 	const permissionRef = useRef(permission)
 	const requestPermissionRef = useRef(requestPermission)
@@ -53,6 +55,7 @@ export function TorchHost () {
 	}, [permission, requestPermission])
 
 	useEffect(() => {
+		const pendingWaiters = readyWaiters.current
 		const driver: TorchDriver = {
 			async getPermissionStatus () {
 				return mapPermission(
@@ -60,7 +63,9 @@ export function TorchHost () {
 					permissionRef.current?.canAskAgain,
 				)
 			},
-			async prepare () {
+			async prepare (signal) {
+				const gen = ++prepareGeneration.current
+				const cancelled = () => signal?.aborted || prepareGeneration.current !== gen
 				let status = mapPermission(
 					permissionRef.current?.granted,
 					permissionRef.current?.canAskAgain,
@@ -82,19 +87,35 @@ export function TorchHost () {
 						}
 					}
 				}
+				if (cancelled()) return { ok: false as const, status, error: 'Нажмите «Воспроизвести», чтобы включить фонарик.' }
+				setSessionKey(gen)
 				setSessionActive(true)
 				setCameraReady(false)
+				let nativeReady = false
 				await new Promise<void>((resolve) => {
-					readyWaiters.current.push(resolve)
-					// Safety timeout if onCameraReady never fires (emulator).
-					setTimeout(resolve, 2500)
+										// Safety timeout if onCameraReady never fires (emulator).
+					const timer = setTimeout(done, 2500)
+					function done () {
+						clearTimeout(timer)
+						const index = readyWaiters.current.indexOf(waiter)
+						if (index >= 0) readyWaiters.current.splice(index, 1)
+						signal?.removeEventListener('abort', done)
+						resolve()
+					}
+					const waiter = { ready: () => { nativeReady = true; done() }, cancel: done }
+					readyWaiters.current.push(waiter)
+					signal?.addEventListener('abort', done, { once: true })
 				})
+				if (cancelled()) return { ok: false as const, status, error: 'Воспроизведение отменено.' }
+				if (!nativeReady) return { ok: false as const, status, error: 'Камера не готова. Повторите запуск фонарика.' }
 				return { ok: true as const }
 			},
 			async setTorch (on: boolean) {
 				setTorchOn(on)
 			},
 			async release () {
+				prepareGeneration.current += 1
+				readyWaiters.current.splice(0).forEach(waiter => waiter.cancel())
 				setTorchOn(false)
 				setSessionActive(false)
 				setCameraReady(false)
@@ -103,6 +124,8 @@ export function TorchHost () {
 		registerTorchDriver(driver)
 		return () => {
 			registerTorchDriver(null)
+			prepareGeneration.current += 1
+			pendingWaiters.splice(0).forEach(waiter => waiter.cancel())
 			setTorchOn(false)
 			setSessionActive(false)
 		}
@@ -116,13 +139,15 @@ export function TorchHost () {
 	return (
 		<View style={styles.host} pointerEvents="none">
 			<CameraView
+				key={sessionKey}
 				facing="back"
 				enableTorch={torchOn && cameraReady}
 				style={styles.camera}
 				onCameraReady={() => {
+					if (prepareGeneration.current !== sessionKey) return
 					setCameraReady(true)
 					const waiters = readyWaiters.current.splice(0)
-					waiters.forEach((resolve) => resolve())
+					waiters.forEach(waiter => waiter.ready())
 				}}
 			/>
 		</View>

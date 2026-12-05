@@ -11,24 +11,29 @@ export function createAudioGate (deps: {
 	stop: () => Promise<void>
 } {
 	let generation = 0
-	let active = Promise.resolve()
+	let cancelActive: (() => void) | null = null
 
 	const stop = async () => {
 		generation += 1
+		cancelActive?.()
+		cancelActive = null
 		await deps.stop()
 	}
 
 	const playReplacing = async (task: PlayTask) => {
-		await stop()
-		const token = generation
-		active = (async () => {
-			if (token !== generation) {
-				return
-			}
-			await task()
-		})()
-		await active
-	}
+  const token = ++generation
+  cancelActive?.()
+  let cancel!: () => void
+  const cancelled = new Promise<void>(resolve => { cancel = resolve })
+  cancelActive = cancel
+  try {
+   await Promise.race([deps.stop(), cancelled])
+   if (token !== generation) return
+   await Promise.race([task(), cancelled])
+  } finally {
+   if (token === generation) cancelActive = null
+  }
+ }
 
 	return {
 		playReplacing,
