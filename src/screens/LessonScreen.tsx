@@ -14,13 +14,11 @@ import { VisualMnemonicCard } from '@/src/components/mnemonic/VisualMnemonicCard
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import {
 	ANALYTICS_EVENTS,
-	mapCourse,
-	sanitizeLessonId,
+	buildLessonFunnelProps,
 	trackAnalyticsEvent,
 } from '@/src/analytics'
 import {
 	buildLessonAnswerFeedback,
-	buildLessonResult,
 	generateLessonSession,
 	getCourseById,
 	getLessonById,
@@ -35,19 +33,14 @@ import {
 } from '@/src/domain'
 import { useAds } from '@/src/ads'
 import { createSymbolPlaybackController } from '@/src/features/playback'
-import { saveLessonResultAndProgress } from '@/src/features/learning/progress'
+import { completeLessonAttempt } from '@/src/features/learning/completeLesson'
 import {
 	clearLessonResume,
 	getLessonResume,
 	saveLessonResume,
 } from '@/src/features/learning/resume'
-import {
-	buildLessonSessionSummary,
-	createSessionId,
-} from '@/src/features/session-history'
 import type { RootStackParamList } from '@/src/navigation/types'
 import {
-	appendSessionRecord,
 	getLearningProgress,
 	getUserPreferences,
 	recordSymbolAttempt,
@@ -86,6 +79,12 @@ export function LessonScreen ({ navigation }: Props) {
 	const playbackRef = useRef(createSymbolPlaybackController())
 	const lessonStartedAtRef = useRef(wallTimeMs())
 	const historyWrittenRef = useRef(false)
+	const lessonFinishedRef = useRef(false)
+	const quizStartedTrackedRef = useRef(false)
+	const lessonMetaRef = useRef({
+		lessonId: 'ru-lesson-1',
+		courseId: 'ru-main' as 'ru-main' | 'latin-main',
+	})
 
 	useEffect(() => {
 		resultsRef.current = results
@@ -133,8 +132,14 @@ export function LessonScreen ({ navigation }: Props) {
 				const canResume = resumeMatchesLesson(resume, nextLessonId)
 				setCourseId(nextCourseId)
 				setLessonId(nextLessonId)
+				lessonMetaRef.current = {
+					lessonId: nextLessonId,
+					courseId: nextCourseId,
+				}
 				setFeedback(null)
 				historyWrittenRef.current = false
+				lessonFinishedRef.current = false
+				quizStartedTrackedRef.current = false
 
 				if (canResume && resume) {
 					// Restore the unfinished lesson instead of restarting from the intro.
@@ -161,12 +166,23 @@ export function LessonScreen ({ navigation }: Props) {
 						restoredQuestionIndex >= totalQuestions &&
 						restoredLesson
 					) {
-						const result = buildLessonResult(
-							restoredLesson.id,
-							restoredLesson.courseId,
-							resume.results,
+						trackAnalyticsEvent(
+							ANALYTICS_EVENTS.LESSON_RESUMED,
+							buildLessonFunnelProps({
+								courseId: nextCourseId,
+								lessonId: nextLessonId,
+								answeredCount: resume.results.length,
+							}),
 						)
-						await saveLessonResultAndProgress(result)
+						const { result } = await completeLessonAttempt({
+							lessonId: restoredLesson.id,
+							courseId: restoredLesson.courseId,
+							results: resume.results,
+							startedAtMs: resume.startedAtMs || wallTimeMs(),
+							historyAlreadyWritten: historyWrittenRef.current,
+						})
+						historyWrittenRef.current = true
+						lessonFinishedRef.current = true
 						if (!active) {
 							return
 						}
@@ -204,17 +220,41 @@ export function LessonScreen ({ navigation }: Props) {
 				}
 
 				setLoading(false)
-				const safeLessonId = sanitizeLessonId(nextLessonId)
-				trackAnalyticsEvent(ANALYTICS_EVENTS.LESSON_STARTED, {
-					course: mapCourse(nextCourseId),
-					...(safeLessonId ? { lesson_id: safeLessonId } : {}),
+				const funnelProps = buildLessonFunnelProps({
+					courseId: nextCourseId,
+					lessonId: nextLessonId,
+					answeredCount: canResume && resume ? resume.results.length : 0,
 				})
+				if (canResume && resume) {
+					trackAnalyticsEvent(ANALYTICS_EVENTS.LESSON_RESUMED, funnelProps)
+					if (resume.stage === 'quiz') {
+						quizStartedTrackedRef.current = true
+						trackAnalyticsEvent(
+							ANALYTICS_EVENTS.LESSON_QUIZ_STARTED,
+							funnelProps,
+						)
+					}
+				} else {
+					// Existing event name stays stable for a newly started lesson.
+					trackAnalyticsEvent(ANALYTICS_EVENTS.LESSON_STARTED, funnelProps)
+				}
 			})()
 			return () => {
 				active = false
 				setTrainingActive(false)
 				setAudioActive(false)
 				void playbackRef.current.stop()
+				if (!lessonFinishedRef.current) {
+					trackAnalyticsEvent(
+						ANALYTICS_EVENTS.LESSON_EXITED,
+						buildLessonFunnelProps({
+							courseId: lessonMetaRef.current.courseId,
+							lessonId: lessonMetaRef.current.lessonId,
+							answeredCount: resultsRef.current.length,
+							result: 'incomplete',
+						}),
+					)
+				}
 			}
 		}, [setAudioActive, setTrainingActive]),
 	)
@@ -250,29 +290,18 @@ export function LessonScreen ({ navigation }: Props) {
 	}
 
 	const finishLesson = async () => {
-		if (!lesson) {
+		if (!lesson || lessonFinishedRef.current) {
 			return
 		}
-		const result = buildLessonResult(
-			lesson.id,
-			lesson.courseId,
-			resultsRef.current,
-		)
-		await saveLessonResultAndProgress(result)
-		if (!historyWrittenRef.current) {
-			historyWrittenRef.current = true
-			const durationMs = Math.min(
-				Math.max(0, wallTimeMs() - lessonStartedAtRef.current),
-				45 * 60 * 1000,
-			)
-			await appendSessionRecord(
-				buildLessonSessionSummary({
-					id: createSessionId('lesson'),
-					result,
-					durationMs,
-				}),
-			)
-		}
+		const { result } = await completeLessonAttempt({
+			lessonId: lesson.id,
+			courseId: lesson.courseId,
+			results: resultsRef.current,
+			startedAtMs: lessonStartedAtRef.current,
+			historyAlreadyWritten: historyWrittenRef.current,
+		})
+		historyWrittenRef.current = true
+		lessonFinishedRef.current = true
 		navigation.replace('LessonResult', {
 			lessonId: result.lessonId,
 			courseId: result.courseId,
@@ -423,6 +452,14 @@ export function LessonScreen ({ navigation }: Props) {
 					label="К первым буквам"
 					onPress={() => {
 						setStage('intro')
+						trackAnalyticsEvent(
+							ANALYTICS_EVENTS.LESSON_BASICS_COMPLETED,
+							buildLessonFunnelProps({
+								courseId,
+								lessonId,
+								answeredCount: 0,
+							}),
+						)
 						void persistResume({
 							lessonId,
 							courseId,
@@ -494,6 +531,17 @@ export function LessonScreen ({ navigation }: Props) {
 								})
 							} else {
 								setStage('quiz')
+								if (!quizStartedTrackedRef.current) {
+									quizStartedTrackedRef.current = true
+									trackAnalyticsEvent(
+										ANALYTICS_EVENTS.LESSON_QUIZ_STARTED,
+										buildLessonFunnelProps({
+											courseId,
+											lessonId,
+											answeredCount: resultsRef.current.length,
+										}),
+									)
+								}
 								void persistResume({
 									lessonId,
 									courseId,

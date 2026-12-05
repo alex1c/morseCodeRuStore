@@ -32,3 +32,7 @@ export {
 	sessionLengthBucket,
 	wpmBucket,
 } from './buckets'
+export {
+	buildLessonFunnelProps,
+	type LessonFunnelResult,
+} from './lessonFunnel'

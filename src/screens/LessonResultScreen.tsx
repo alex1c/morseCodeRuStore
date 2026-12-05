@@ -5,8 +5,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import {
 	ANALYTICS_EVENTS,
 	accuracyBucket,
-	mapCourse,
-	sanitizeLessonId,
+	buildLessonFunnelProps,
 	trackAnalyticsEvent,
 } from '@/src/analytics'
 import { BannerAdSlot, useRunAfterInterstitial } from '@/src/ads'
@@ -39,16 +38,22 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 
 	// Privacy-safe lesson completion — buckets only, no answers.
 	useEffect(() => {
-		const lessonId = sanitizeLessonId(route.params.lessonId)
 		trackAnalyticsEvent(ANALYTICS_EVENTS.LESSON_COMPLETED, {
-			course: mapCourse(lesson?.courseId ?? 'ru-main'),
-			...(lessonId ? { lesson_id: lessonId } : {}),
+			...buildLessonFunnelProps({
+				courseId: lesson?.courseId ?? route.params.courseId,
+				lessonId: route.params.lessonId,
+				answeredCount: route.params.total,
+				result: route.params.passed ? 'passed' : 'failed',
+			}),
 			score_bucket: accuracyBucket(route.params.accuracyPercent),
 		})
 	}, [
 		lesson?.courseId,
 		route.params.accuracyPercent,
+		route.params.courseId,
 		route.params.lessonId,
+		route.params.passed,
+		route.params.total,
 	])
 
 	return (

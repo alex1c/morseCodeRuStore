@@ -48,6 +48,8 @@ describe('analytics privacy', () => {
 	test('allowlisted event names and prop keys are defined', () => {
 		expect(ANALYTICS_EVENTS.APP_OPEN).toBe('app_open')
 		expect(ANALYTICS_EVENTS.LESSON_COMPLETED).toBe('lesson_completed')
+		expect(ANALYTICS_EVENTS.LESSON_STARTED).toBe('lesson_started')
+		expect(SAFE_ANALYTICS_PROP_KEYS.has('answered_count')).toBe(true)
 		expect(ANALYTICS_EVENTS.OUTPUT_MODE_USED).toBe('output_mode_used')
 		expect(SAFE_ANALYTICS_PROP_KEYS.has('content_kind')).toBe(true)
 		expect(SAFE_ANALYTICS_PROP_KEYS.has('output_mode')).toBe(true)

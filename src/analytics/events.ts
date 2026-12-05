@@ -9,7 +9,11 @@ export const ANALYTICS_EVENTS = {
 	ONBOARDING_COMPLETED: 'onboarding_completed',
 	ALPHABET_SELECTED: 'alphabet_selected',
 	LESSON_STARTED: 'lesson_started',
+	LESSON_RESUMED: 'lesson_resumed',
+	LESSON_BASICS_COMPLETED: 'lesson_basics_completed',
+	LESSON_QUIZ_STARTED: 'lesson_quiz_started',
 	LESSON_COMPLETED: 'lesson_completed',
+	LESSON_EXITED: 'lesson_exited',
 	RECEIVE_STARTED: 'receive_started',
 	RECEIVE_COMPLETED: 'receive_completed',
 	TRANSMIT_STARTED: 'transmit_started',
@@ -64,6 +68,10 @@ export type SafeAnalyticsProps = {
 	course?: 'ru_main' | 'latin_main'
 	lesson_id?: string
 	score_bucket?: string
+	/** Number of answered lesson questions — not the answers themselves. */
+	answered_count?: number
+	/** True when the event belongs to ru-lesson-1 / latin-lesson-1. */
+	first_lesson?: boolean
 	content_kind?: 'symbol' | 'group' | 'word' | 'phrase' | 'digits'
 	answer_mode?: 'choices' | 'keyboard' | 'paper'
 	session_length_bucket?: string
@@ -89,6 +97,8 @@ export const SAFE_ANALYTICS_PROP_KEYS = new Set<keyof SafeAnalyticsProps>([
 	'course',
 	'lesson_id',
 	'score_bucket',
+	'answered_count',
+	'first_lesson',
 	'content_kind',
 	'answer_mode',
 	'session_length_bucket',
