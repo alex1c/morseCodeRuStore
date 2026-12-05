@@ -32,6 +32,66 @@ export async function chooseCurrentCourse (
 	})
 }
 
+/**
+ * Keep every stored lesson id and unlock the lesson that now follows
+ * each completed lesson. Inserted lessons become reachable without
+ * dropping previously unlocked ids such as the digit lessons.
+ */
+export function reconcileUnlockedLessons (
+	progress: LearningProgress,
+): LearningProgress {
+	const unlocked = new Set(progress.unlockedLessonIds)
+	const completed = new Set(progress.completedLessonIds)
+
+	for (const course of COURSES) {
+		for (let index = 0; index < course.lessons.length; index += 1) {
+			const lesson = course.lessons[index]
+			if (!completed.has(lesson.id)) {
+				continue
+			}
+			// A completed lesson stays open, and the next catalog lesson unlocks.
+			unlocked.add(lesson.id)
+			const nextLesson = course.lessons[index + 1]
+			if (nextLesson) {
+				unlocked.add(nextLesson.id)
+			}
+		}
+	}
+
+	let currentLessonId = progress.currentLessonId
+	const currentCourse = COURSES.find(
+		(course) => course.id === progress.currentCourseId,
+	)
+	if (currentCourse && completed.has(currentLessonId)) {
+		const index = currentCourse.lessons.findIndex(
+			(lesson) => lesson.id === currentLessonId,
+		)
+		const nextLesson = index >= 0 ? currentCourse.lessons[index + 1] : undefined
+		// Finished users whose last lesson is no longer the course end continue forward.
+		if (nextLesson) {
+			currentLessonId = nextLesson.id
+			unlocked.add(nextLesson.id)
+		}
+	}
+
+	const unlockedLessonIds = [...unlocked]
+	const unlockedChanged =
+		unlockedLessonIds.length !== progress.unlockedLessonIds.length ||
+		unlockedLessonIds.some(
+			(id, index) => id !== progress.unlockedLessonIds[index],
+		)
+
+	if (!unlockedChanged && currentLessonId === progress.currentLessonId) {
+		return progress
+	}
+
+	return {
+		...progress,
+		currentLessonId,
+		unlockedLessonIds,
+	}
+}
+
 export async function ensureCourseDefaults (
 	preferred: 'RU' | 'LATIN' | 'BOTH',
 ): Promise<LearningProgress> {
@@ -39,7 +99,7 @@ export async function ensureCourseDefaults (
 	if (progress.currentLessonId.startsWith('lesson-')) {
 		const mappedCourse = preferred === 'LATIN' ? 'latin-main' : 'ru-main'
 		const firstLessonId = firstLessonIdForCourse(mappedCourse)
-		const normalized = {
+		const normalized = reconcileUnlockedLessons({
 			...progress,
 			currentCourseId: mappedCourse,
 			currentLessonId: firstLessonId,
@@ -47,11 +107,16 @@ export async function ensureCourseDefaults (
 				firstLessonId,
 				...progress.unlockedLessonIds.filter((id) => id !== firstLessonId),
 			],
-		}
+		})
 		await saveLearningProgress(normalized)
 		return normalized
 	}
-	return progress
+
+	const reconciled = reconcileUnlockedLessons(progress)
+	if (reconciled !== progress) {
+		await saveLearningProgress(reconciled)
+	}
+	return reconciled
 }
 
 export async function saveLessonResultAndProgress (

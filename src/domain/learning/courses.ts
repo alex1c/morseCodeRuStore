@@ -1,4 +1,10 @@
-import { getSymbolById, listLatinLetters, listRussianLetters } from '@/src/domain/morse'
+import {
+	getSymbolById,
+	listDigits,
+	listLatinLetters,
+	listPunctuation,
+	listRussianLetters,
+} from '@/src/domain/morse'
 import type { Course, CourseId, Lesson } from './types'
 
 function makeLesson (
@@ -53,6 +59,90 @@ const RU_LESSONS: Lesson[] = [
 		['ru-p', 'ru-b'],
 		[...RU_CORE, 'ru-e', 'ru-l'],
 	),
+	// Remaining Russian letters follow the existing 16-letter starter path.
+	makeLesson(
+		'ru-lesson-9',
+		'ru-main',
+		'Продолжение',
+		'Урок 9: Г и Ж',
+		['ru-g', 'ru-zh'],
+		[...RU_CORE, 'ru-e', 'ru-l', 'ru-p', 'ru-b'],
+	),
+	makeLesson(
+		'ru-lesson-10',
+		'ru-main',
+		'Продолжение',
+		'Урок 10: З и Й',
+		['ru-z', 'ru-j'],
+		[...RU_CORE, 'ru-e', 'ru-l', 'ru-p', 'ru-b', 'ru-g', 'ru-zh'],
+	),
+	makeLesson(
+		'ru-lesson-11',
+		'ru-main',
+		'Продолжение',
+		'Урок 11: Ф и Х',
+		['ru-f', 'ru-h'],
+		[...RU_CORE, 'ru-e', 'ru-l', 'ru-p', 'ru-b', 'ru-g', 'ru-zh', 'ru-z', 'ru-j'],
+	),
+	makeLesson(
+		'ru-lesson-12',
+		'ru-main',
+		'Продолжение',
+		'Урок 12: Ц и Ч',
+		['ru-c', 'ru-ch'],
+		[
+			...RU_CORE, 'ru-e', 'ru-l', 'ru-p', 'ru-b',
+			'ru-g', 'ru-zh', 'ru-z', 'ru-j', 'ru-f', 'ru-h',
+		],
+	),
+	makeLesson(
+		'ru-lesson-13',
+		'ru-main',
+		'Продолжение',
+		'Урок 13: Ш и Щ',
+		['ru-sh', 'ru-shh'],
+		[
+			...RU_CORE, 'ru-e', 'ru-l', 'ru-p', 'ru-b',
+			'ru-g', 'ru-zh', 'ru-z', 'ru-j', 'ru-f', 'ru-h', 'ru-c', 'ru-ch',
+		],
+	),
+	makeLesson(
+		'ru-lesson-14',
+		'ru-main',
+		'Продолжение',
+		'Урок 14: Ъ и Ы',
+		['ru-hard', 'ru-y'],
+		[
+			...RU_CORE, 'ru-e', 'ru-l', 'ru-p', 'ru-b',
+			'ru-g', 'ru-zh', 'ru-z', 'ru-j', 'ru-f', 'ru-h',
+			'ru-c', 'ru-ch', 'ru-sh', 'ru-shh',
+		],
+	),
+	makeLesson(
+		'ru-lesson-15',
+		'ru-main',
+		'Продолжение',
+		'Урок 15: Ь и Э',
+		['ru-soft', 'ru-e2'],
+		[
+			...RU_CORE, 'ru-e', 'ru-l', 'ru-p', 'ru-b',
+			'ru-g', 'ru-zh', 'ru-z', 'ru-j', 'ru-f', 'ru-h',
+			'ru-c', 'ru-ch', 'ru-sh', 'ru-shh', 'ru-hard', 'ru-y',
+		],
+	),
+	makeLesson(
+		'ru-lesson-16',
+		'ru-main',
+		'Продолжение',
+		'Урок 16: Ю, Я и Ё',
+		['ru-yu', 'ru-ya', 'ru-yo'],
+		[
+			...RU_CORE, 'ru-e', 'ru-l', 'ru-p', 'ru-b',
+			'ru-g', 'ru-zh', 'ru-z', 'ru-j', 'ru-f', 'ru-h',
+			'ru-c', 'ru-ch', 'ru-sh', 'ru-shh', 'ru-hard', 'ru-y',
+			'ru-soft', 'ru-e2',
+		],
+	),
 	makeLesson(
 		'ru-lesson-digits-1',
 		'ru-main',
@@ -68,6 +158,39 @@ const RU_LESSONS: Lesson[] = [
 		'Урок: цифры 5–9',
 		['digit-5', 'digit-6', 'digit-7', 'digit-8', 'digit-9'],
 		['digit-0', 'digit-1', 'digit-2', 'digit-3', 'digit-4'],
+	),
+	// ITU punctuation is taught after digits so letter progress stays sequential.
+	makeLesson(
+		'ru-lesson-punct-1',
+		'ru-main',
+		'Знаки',
+		'Урок: точка, запятая, вопрос',
+		['punct-period', 'punct-comma', 'punct-question'],
+		['digit-0', 'digit-1', 'digit-2', 'digit-3'],
+	),
+	makeLesson(
+		'ru-lesson-punct-2',
+		'ru-main',
+		'Знаки',
+		'Урок: дробь, равенство, плюс',
+		['punct-slash', 'punct-equals', 'punct-plus'],
+		['punct-period', 'punct-comma', 'punct-question'],
+	),
+	makeLesson(
+		'ru-lesson-punct-3',
+		'ru-main',
+		'Знаки',
+		'Урок: минус и скобки',
+		['punct-minus', 'punct-lparen', 'punct-rparen'],
+		['punct-slash', 'punct-equals', 'punct-plus'],
+	),
+	makeLesson(
+		'ru-lesson-punct-4',
+		'ru-main',
+		'Знаки',
+		'Урок: двоеточие и кавычки',
+		['punct-colon', 'punct-apostrophe', 'punct-quote'],
+		['punct-minus', 'punct-lparen', 'punct-rparen'],
 	),
 ]
 
@@ -99,6 +222,57 @@ const LATIN_LESSONS: Lesson[] = [
 		['latin-p', 'latin-b'],
 		[...LATIN_CORE, 'latin-l', 'latin-f'],
 	),
+	// Remaining Latin letters follow the existing 16-letter starter path.
+	makeLesson(
+		'latin-lesson-9',
+		'latin-main',
+		'Продолжение',
+		'Lesson 9: C and G',
+		['latin-c', 'latin-g'],
+		[...LATIN_CORE, 'latin-l', 'latin-f', 'latin-p', 'latin-b'],
+	),
+	makeLesson(
+		'latin-lesson-10',
+		'latin-main',
+		'Продолжение',
+		'Lesson 10: H and J',
+		['latin-h', 'latin-j'],
+		[...LATIN_CORE, 'latin-l', 'latin-f', 'latin-p', 'latin-b', 'latin-c', 'latin-g'],
+	),
+	makeLesson(
+		'latin-lesson-11',
+		'latin-main',
+		'Продолжение',
+		'Lesson 11: Q and V',
+		['latin-q', 'latin-v'],
+		[
+			...LATIN_CORE, 'latin-l', 'latin-f', 'latin-p', 'latin-b',
+			'latin-c', 'latin-g', 'latin-h', 'latin-j',
+		],
+	),
+	makeLesson(
+		'latin-lesson-12',
+		'latin-main',
+		'Продолжение',
+		'Lesson 12: W and X',
+		['latin-w', 'latin-x'],
+		[
+			...LATIN_CORE, 'latin-l', 'latin-f', 'latin-p', 'latin-b',
+			'latin-c', 'latin-g', 'latin-h', 'latin-j', 'latin-q', 'latin-v',
+		],
+	),
+	makeLesson(
+		'latin-lesson-13',
+		'latin-main',
+		'Продолжение',
+		'Lesson 13: Y and Z',
+		['latin-y', 'latin-z'],
+		[
+			...LATIN_CORE, 'latin-l', 'latin-f', 'latin-p', 'latin-b',
+			'latin-c', 'latin-g', 'latin-h', 'latin-j',
+			'latin-q', 'latin-v', 'latin-w', 'latin-x',
+		],
+	),
 	makeLesson(
 		'latin-lesson-digits-1',
 		'latin-main',
@@ -114,6 +288,39 @@ const LATIN_LESSONS: Lesson[] = [
 		'Lesson: digits 5–9',
 		['digit-5', 'digit-6', 'digit-7', 'digit-8', 'digit-9'],
 		['digit-0', 'digit-1', 'digit-2', 'digit-3', 'digit-4'],
+	),
+	// ITU punctuation is taught after digits so letter progress stays sequential.
+	makeLesson(
+		'latin-lesson-punct-1',
+		'latin-main',
+		'Знаки',
+		'Lesson: period, comma, question',
+		['punct-period', 'punct-comma', 'punct-question'],
+		['digit-0', 'digit-1', 'digit-2', 'digit-3'],
+	),
+	makeLesson(
+		'latin-lesson-punct-2',
+		'latin-main',
+		'Знаки',
+		'Lesson: slash, equals, plus',
+		['punct-slash', 'punct-equals', 'punct-plus'],
+		['punct-period', 'punct-comma', 'punct-question'],
+	),
+	makeLesson(
+		'latin-lesson-punct-3',
+		'latin-main',
+		'Знаки',
+		'Lesson: minus and parentheses',
+		['punct-minus', 'punct-lparen', 'punct-rparen'],
+		['punct-slash', 'punct-equals', 'punct-plus'],
+	),
+	makeLesson(
+		'latin-lesson-punct-4',
+		'latin-main',
+		'Знаки',
+		'Lesson: colon and quotes',
+		['punct-colon', 'punct-apostrophe', 'punct-quote'],
+		['punct-minus', 'punct-lparen', 'punct-rparen'],
 	),
 ]
 
@@ -169,11 +376,16 @@ export function getCourseAlphabetSymbols (courseId: CourseId): string[] {
 		: listLatinLetters().map((symbol) => symbol.id)
 }
 
+/**
+ * Validate that every lesson references catalog ids from the expected family.
+ * Digit and punctuation lessons may mix the course alphabet only in review ids.
+ */
 export function assertCourseReferencesValid (): string[] {
 	const errors: string[] = []
 	for (const course of COURSES) {
 		for (const lesson of course.lessons) {
 			const allowDigits = lesson.group === 'Цифры'
+			const allowPunctuation = lesson.group === 'Знаки'
 			const seenNew = new Set<string>()
 			for (const id of lesson.newSymbolIds) {
 				if (seenNew.has(id)) {
@@ -193,6 +405,14 @@ export function assertCourseReferencesValid (): string[] {
 					}
 					continue
 				}
+				if (allowPunctuation) {
+					if (symbol.family !== 'PUNCTUATION') {
+						errors.push(
+							`punctuation lesson ${lesson.id} expected PUNCTUATION, got ${symbol.family} (${id})`,
+						)
+					}
+					continue
+				}
 				if (course.id === 'ru-main' && symbol.family !== 'RU') {
 					errors.push(`mixed alphabet symbol ${id} in ${lesson.id}`)
 				}
@@ -203,4 +423,41 @@ export function assertCourseReferencesValid (): string[] {
 		}
 	}
 	return errors
+}
+
+/**
+ * Unique symbol ids introduced as new material in a course.
+ * Review ids are ignored so coverage reflects taught symbols.
+ */
+export function listCourseNewSymbolIds (courseId: CourseId): string[] {
+	const course = getCourseById(courseId)
+	if (!course) {
+		return []
+	}
+	const ids: string[] = []
+	const seen = new Set<string>()
+	for (const lesson of course.lessons) {
+		for (const id of lesson.newSymbolIds) {
+			if (!seen.has(id)) {
+				seen.add(id)
+				ids.push(id)
+			}
+		}
+	}
+	return ids
+}
+
+/**
+ * Required catalog coverage for a complete RuStore course:
+ * every enabled letter of the course alphabet, all digits, all punctuation.
+ */
+export function listRequiredCourseSymbolIds (courseId: CourseId): string[] {
+	const letters = courseId === 'ru-main'
+		? listRussianLetters()
+		: listLatinLetters()
+	return [
+		...letters.map((symbol) => symbol.id),
+		...listDigits().map((symbol) => symbol.id),
+		...listPunctuation().map((symbol) => symbol.id),
+	]
 }

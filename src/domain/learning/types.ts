@@ -26,6 +26,7 @@ export type Lesson = {
 		| 'Продолжение'
 		| 'Группы и слова'
 		| 'Цифры'
+		| 'Знаки'
 }
 
 export type Course = {

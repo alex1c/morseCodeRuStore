@@ -14,7 +14,9 @@ export {
 	getCourseAlphabetSymbols,
 	getCourseById,
 	getLessonById,
+	listCourseNewSymbolIds,
 	listCourseSymbols,
+	listRequiredCourseSymbolIds,
 } from './courses'
 export {
 	createSeededRandom,
