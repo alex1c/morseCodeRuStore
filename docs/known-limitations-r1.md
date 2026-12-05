@@ -1,5 +1,9 @@
 # Known limitations - Phase R1.3
 
+## Phase R1 closure, 05.12.2026
+
+**APPROVE WITH CONDITIONS** на application SHA `95a2a5b72c354f08c58716154ba86d7fb2de3e68`. QA-01/02/03 исправлены и проверены на OPPO; FAIL Translator banner оказался ошибкой XML-автоматизации при визуально присутствующем demo-баннере. Оставшиеся проверки перенесены на финальную приёмку (`remediation-report-r1.5.md`, `deferred-findings-r1.md`). QA APK уже собран и проверен в R1.5; историческое отсутствие сборки в R1.3 ниже не означает отсутствия QA APK сейчас. Production release readiness не объявляется; ограничения SDK ниже сохраняются.
+
 - Physical Yandex SDK verification remains required. Unit/renderer tests do not prove OPPO/native lifecycle behavior.
 - Installed Android RN 8.7.0 showAd can leave show Promise pending on success. The application now settles by terminal callbacks, with watchdog installed before invocation.
 - If no matching terminal ever arrives, the bridge has no public fullscreen state query. Unsafe is preserved; affected advertising transitions cannot safely continue until terminal/process restart. Back behavior and system dismissal require device QA. No timer pretends to close a native fullscreen.

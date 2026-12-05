@@ -1,4 +1,10 @@
-# DevTools feedback - R1.3 (proposal only)
+# DevTools feedback - R1.3 / Phase R1 closure
+
+## Решение 05.12.2026
+
+Phase R1 закрыта **APPROVE WITH CONDITIONS** на application SHA `95a2a5b72c354f08c58716154ba86d7fb2de3e68`. Проверенные универсальные решения из `reuse-matrix-r1.md` подлежат переносу в ForestMusic DevTools отдельной задачей. Перенос должен сохранить SDK limitations и сопровождаться приёмкой в целевом приложении. Это решение заменяет статус proposal для проверенных решений; не превращает оставшиеся NOT RUN/NOT OBSERVABLE в физический PASS. Фактический перенос в рамках закрытия не выполнялся.
+
+## Историческое заключение R1.3
 
 Neither DevTools nor Shift Calendar was modified.
 

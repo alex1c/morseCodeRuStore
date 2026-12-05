@@ -1,6 +1,18 @@
 # Phase R1.5 — targeted defect remediation
 
-Start: `3fea35bff2b6934d57e715f0ad001a384a3e86d4`. Existing partial implementation: `bb687e8bf72b0bc1bcfd353710e1e59f638f682b`. Final source is the commit containing this document; physical evidence/report are under `release-artifacts/qa/`.
+Start: `3fea35bff2b6934d57e715f0ad001a384a3e86d4`. Existing partial implementation: `bb687e8bf72b0bc1bcfd353710e1e59f638f682b`. Accepted application source: `95a2a5b72c354f08c58716154ba86d7fb2de3e68`; subsequent closure commit changes documentation only. Physical evidence/report are under `release-artifacts/qa/`.
+
+## Закрытие Phase R1 — 05.12.2026
+
+**PHASE R1 — APPROVE WITH CONDITIONS** на SHA `95a2a5b72c354f08c58716154ba86d7fb2de3e68`. Статус зафиксирован по решению владельца; production release readiness не объявляется.
+
+- Три исходных дефекта исправлены и проверены на OPPO CPH2687RU / Android16: QA-01 — по три пустых выхода Weak/Pair без crash и ложной истории; QA-02 — повторные rapid start/stop и background для audio/vibration/torch без зависшего Stop; владелец подтвердил физические выходы и их остановку после Home.
+- QA-03 — после первого grant камеры UI безопасно возвращается в готовность с подсказкой повторного Start; фонарик работает после повторного Start в том же процессе, что подтверждено владельцем. Автоматическое продолжение первого запроса не заявляется и не требуется принятым контрактом.
+- FAIL баннера Translator в последнем smoke — ошибка QA-автоматизации: `smoke-translator-banner.png` показывает полный demo-баннер, а соответствующий XML содержит пустой WebView без рекламного текста. Отрицательный XML-предикат не доказывает отсутствие баннера. Дефект интерфейса/lifecycle или неудачная загрузка этим evidence не подтверждены; исправление production-кода не требуется.
+- Все оставшиеся непроведённые проверки перенесены на финальную приёмку: физические denied/cancel permission, offline/recovery нового APK, Reference/SymbolDetail/Visual smoke, полный набор result transitions/double tap, границы cooldown90/cap3/cold launches6–10, завершение проверки списка истории и итоговых diagnostics. Выполненные частичные проверки сохраняют свой ограниченный scope; NOT RUN/NOT OBSERVABLE не становятся PASS.
+- Проверенные универсальные решения рекламной инфраструктуры подлежат переносу в ForestMusic DevTools отдельной задачей: см. `reuse-matrix-r1.md` и `devtools-feedback-r1.3.md`. В рамках закрытия перенос не выполнялся, DevTools и Shift Calendar не изменялись.
+
+На закрытии использованы уже полученные результаты: 83 suites / 371 tests, typecheck, lint, strict production/QA validation, QA APK и device evidence. Новые тесты, сборка и аудит для этого документа не запускались.
 
 ## Confirmed causes and correction
 

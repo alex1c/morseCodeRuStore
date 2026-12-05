@@ -1,5 +1,15 @@
 # Deferred findings — after R1.1
 
+## Решение о закрытии Phase R1, 05.12.2026
+
+**APPROVE WITH CONDITIONS**, проверенный application SHA `95a2a5b72c354f08c58716154ba86d7fb2de3e68`. Три исходных физических дефекта закрыты; Translator banner FAIL признан ложным результатом XML-проверки. Подробности: `remediation-report-r1.5.md`.
+
+Оставшиеся NOT RUN и NOT OBSERVABLE перенесены на финальную приёмку, включая permission denied/cancel, offline/recovery нового APK, Reference/SymbolDetail/Visual, оставшиеся result transitions/double tap, физические границы рекламной политики и итоговые diagnostics/историю. Точный callback/native ownership/request count требует подходящего наблюдения, а не вывода из скриншота. Закрытие R1 не заменяет финальную release-приёмку.
+
+Проверенные универсальные рекламные решения подлежат переносу в ForestMusic DevTools отдельной задачей с сохранением известных SDK limitations. Это решение заменяет прежний статус «optional proposal» для этих решений; фактический перенос ещё не выполнен.
+
+## Исторический список R1.1
+
 Items explicitly out of R1.1 scope or requiring physical QA / product approval:
 
 1. Physical device confirmation of Yandex 8.7.0 interstitial terminal callbacks and unsafe recovery UX.
