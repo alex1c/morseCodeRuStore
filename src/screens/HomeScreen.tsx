@@ -28,6 +28,7 @@ import {
 	computeStreakState,
 	getSymbolById,
 	getLessonById,
+	homeLearningCtaLabel,
 	hasEnoughAdaptiveData,
 	listWeakForDisplay,
 	listMasteryForAlphabet,
@@ -81,6 +82,7 @@ export function HomeScreen ({ navigation }: Props) {
 	const [lessonTitle, setLessonTitle] = useState('Урок 1')
 	const [knownCount, setKnownCount] = useState(0)
 	const [hasStarted, setHasStarted] = useState(false)
+	const [hasLessonResume, setHasLessonResume] = useState(false)
 	const [receiveSubtitle, setReceiveSubtitle] = useState(
 		'20 вопросов · 12 WPM',
 	)
@@ -122,6 +124,7 @@ export function HomeScreen ({ navigation }: Props) {
 				setLessonTitle(lesson?.title ?? 'Урок 1')
 				setKnownCount(progress.knownSymbolIds.length)
 				setHasStarted(progress.completedLessonIds.length > 0)
+				setHasLessonResume(Boolean(progress.lessonResume?.lessonId))
 				setKnownIds(progress.knownSymbolIds)
 				setStatsMap(stats)
 				setHomeAlphabet(alphabet)
@@ -236,6 +239,10 @@ export function HomeScreen ({ navigation }: Props) {
 		}
 	})
 	const streakLabel = `Серия: ${streak?.current ?? 0} дней`
+	const learningCta = homeLearningCtaLabel({
+		completedLessonCount: hasStarted ? 1 : 0,
+		hasLessonResume,
+	})
 
 	return (
 		<Screen
@@ -259,7 +266,7 @@ export function HomeScreen ({ navigation }: Props) {
 				<Text
 					style={[styles.continueEyebrow, { color: colors.accent }]}
 				>
-					{hasStarted ? 'Продолжить обучение' : 'Начать обучение'}
+					{learningCta}
 				</Text>
 				<Text
 					style={[styles.continueTitle, { color: colors.textPrimary }]}
@@ -275,18 +282,10 @@ export function HomeScreen ({ navigation }: Props) {
 					Изучено символов: {knownCount}. Короткие шаги: сначала знакомство, потом слух.
 				</Text>
 				<AppButton
-					label={
-						hasStarted
-							? 'Продолжить обучение'
-							: 'Начать первый урок'
-					}
+					label={learningCta}
 					onPress={() => navigation.navigate('Lesson')}
 					style={styles.continueButton}
-					accessibilityLabel={
-						hasStarted
-							? 'Продолжить обучение'
-							: 'Начать первый урок'
-					}
+					accessibilityLabel={learningCta}
 				/>
 			</SurfaceCard>
 

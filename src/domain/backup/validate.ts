@@ -210,6 +210,42 @@ function normalizeProgress (
 			merged.lastSessionDate === null
 				? merged.lastSessionDate
 				: null,
+		lessonResume: normalizeLessonResume(merged.lessonResume),
+	}
+}
+
+/** Keep a valid unfinished-lesson snapshot across backup restore. */
+function normalizeLessonResume (
+	raw: LearningProgress['lessonResume'],
+): LearningProgress['lessonResume'] {
+	if (raw == null) {
+		return null
+	}
+	if (
+		typeof raw.lessonId !== 'string' ||
+		typeof raw.courseId !== 'string' ||
+		(raw.stage !== 'basics' && raw.stage !== 'intro' && raw.stage !== 'quiz') ||
+		typeof raw.introIndex !== 'number' ||
+		typeof raw.questionIndex !== 'number' ||
+		typeof raw.startedAtMs !== 'number' ||
+		!Array.isArray(raw.results)
+	) {
+		return null
+	}
+	return {
+		lessonId: raw.lessonId,
+		courseId: raw.courseId,
+		stage: raw.stage,
+		introIndex: raw.introIndex,
+		questionIndex: raw.questionIndex,
+		results: raw.results.filter((item) => (
+			item &&
+			typeof item.questionId === 'string' &&
+			typeof item.expectedSymbolId === 'string' &&
+			(item.selectedSymbolId === null || typeof item.selectedSymbolId === 'string') &&
+			typeof item.correct === 'boolean'
+		)),
+		startedAtMs: raw.startedAtMs,
 	}
 }
 

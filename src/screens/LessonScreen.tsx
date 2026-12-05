@@ -1,5 +1,6 @@
 /**
  * Lesson flow — uses shared playback orchestration from Phase 4.
+ * Starter lessons add a short dots/dashes intro and can resume mid-way.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -18,16 +19,28 @@ import {
 	trackAnalyticsEvent,
 } from '@/src/analytics'
 import {
+	buildLessonAnswerFeedback,
 	buildLessonResult,
 	generateLessonSession,
 	getCourseById,
 	getLessonById,
 	getSymbolById,
+	isStarterLesson,
+	lessonQuestionTotal,
+	lessonSessionSeed,
+	nextUnansweredQuestionIndex,
+	resumeMatchesLesson,
+	starterToneSymbolIds,
 	type LessonQuestionResult,
 } from '@/src/domain'
 import { useAds } from '@/src/ads'
 import { createSymbolPlaybackController } from '@/src/features/playback'
 import { saveLessonResultAndProgress } from '@/src/features/learning/progress'
+import {
+	clearLessonResume,
+	getLessonResume,
+	saveLessonResume,
+} from '@/src/features/learning/resume'
 import {
 	buildLessonSessionSummary,
 	createSessionId,
@@ -40,11 +53,12 @@ import {
 	recordSymbolAttempt,
 } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
+import type { LessonResumeStage } from '@/src/types'
 import { wallTimeMs } from '@/src/utils/clock'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Lesson'>
 
-type Stage = 'intro' | 'quiz'
+type Stage = LessonResumeStage
 
 export function LessonScreen ({ navigation }: Props) {
 	const { colors } = useTheme()
@@ -77,6 +91,20 @@ export function LessonScreen ({ navigation }: Props) {
 		resultsRef.current = results
 	}, [results])
 
+	const persistResume = async (next: {
+		lessonId: string
+		courseId: 'ru-main' | 'latin-main'
+		stage: Stage
+		introIndex: number
+		questionIndex: number
+		results: LessonQuestionResult[]
+	}) => {
+		await saveLessonResume({
+			...next,
+			startedAtMs: lessonStartedAtRef.current,
+		})
+	}
+
 	useFocusEffect(
 		useCallback(() => {
 			let active = true
@@ -84,9 +112,10 @@ export function LessonScreen ({ navigation }: Props) {
 			setTrainingActive(true)
 			void (async () => {
 				setLoading(true)
-				const [progress, prefs] = await Promise.all([
+				const [progress, prefs, resume] = await Promise.all([
 					getLearningProgress(),
 					getUserPreferences(),
+					getLessonResume(),
 				])
 				if (!active) {
 					return
@@ -100,15 +129,80 @@ export function LessonScreen ({ navigation }: Props) {
 					| 'ru-main'
 					| 'latin-main'
 				const nextLessonId = progress.currentLessonId
+				const starter = isStarterLesson(nextLessonId)
+				const canResume = resumeMatchesLesson(resume, nextLessonId)
 				setCourseId(nextCourseId)
 				setLessonId(nextLessonId)
-				setIntroIndex(0)
-				setQuestionIndex(0)
-				setResults([])
 				setFeedback(null)
-				setStage('intro')
-				lessonStartedAtRef.current = wallTimeMs()
 				historyWrittenRef.current = false
+
+				if (canResume && resume) {
+					// Restore the unfinished lesson instead of restarting from the intro.
+					const restoredLesson = getLessonById(nextLessonId)
+					const totalQuestions = restoredLesson
+						? lessonQuestionTotal(restoredLesson)
+						: resume.questionIndex
+					const restoredQuestionIndex = resume.stage === 'quiz'
+						? nextUnansweredQuestionIndex(resume.results, totalQuestions)
+						: resume.questionIndex
+					setStage(resume.stage)
+					setIntroIndex(resume.introIndex)
+					setQuestionIndex(
+						Math.min(
+							restoredQuestionIndex,
+							Math.max(totalQuestions - 1, 0),
+						),
+					)
+					setResults(resume.results)
+					resultsRef.current = resume.results
+					lessonStartedAtRef.current = resume.startedAtMs || wallTimeMs()
+					if (
+						resume.stage === 'quiz' &&
+						restoredQuestionIndex >= totalQuestions &&
+						restoredLesson
+					) {
+						const result = buildLessonResult(
+							restoredLesson.id,
+							restoredLesson.courseId,
+							resume.results,
+						)
+						await saveLessonResultAndProgress(result)
+						if (!active) {
+							return
+						}
+						navigation.replace('LessonResult', {
+							lessonId: result.lessonId,
+							courseId: result.courseId,
+							correct: result.correct,
+							total: result.total,
+							accuracyPercent: result.accuracyPercent,
+							weakSymbolIds: result.weakSymbolIds,
+							passed: result.passed,
+						})
+						return
+					}
+				} else {
+					const initialStage: Stage = starter ? 'basics' : 'intro'
+					setIntroIndex(0)
+					setQuestionIndex(0)
+					setResults([])
+					resultsRef.current = []
+					setStage(initialStage)
+					lessonStartedAtRef.current = wallTimeMs()
+					if (resume && resume.lessonId !== nextLessonId) {
+						await clearLessonResume()
+					}
+					await saveLessonResume({
+						lessonId: nextLessonId,
+						courseId: nextCourseId,
+						stage: initialStage,
+						introIndex: 0,
+						questionIndex: 0,
+						results: [],
+						startedAtMs: lessonStartedAtRef.current,
+					})
+				}
+
 				setLoading(false)
 				const safeLessonId = sanitizeLessonId(nextLessonId)
 				trackAnalyticsEvent(ANALYTICS_EVENTS.LESSON_STARTED, {
@@ -131,14 +225,16 @@ export function LessonScreen ({ navigation }: Props) {
 		if (!lesson) {
 			return null
 		}
-		const seed = lesson.id
-			.split('')
-			.reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
-		return generateLessonSession(lesson, lesson.reviewSymbolIds, seed)
+		return generateLessonSession(
+			lesson,
+			lesson.reviewSymbolIds,
+			lessonSessionSeed(lesson.id),
+		)
 	}, [lesson])
 
 	const introSymbolId = lesson?.newSymbolIds[introIndex] ?? null
 	const question = session?.questions[questionIndex]
+	const starter = isStarterLesson(lessonId)
 
 	const runSymbolPlayback = async (symbolId: string) => {
 		const base = prefsRef.current
@@ -151,6 +247,41 @@ export function LessonScreen ({ navigation }: Props) {
 			},
 			setActiveElementIndex,
 		)
+	}
+
+	const finishLesson = async () => {
+		if (!lesson) {
+			return
+		}
+		const result = buildLessonResult(
+			lesson.id,
+			lesson.courseId,
+			resultsRef.current,
+		)
+		await saveLessonResultAndProgress(result)
+		if (!historyWrittenRef.current) {
+			historyWrittenRef.current = true
+			const durationMs = Math.min(
+				Math.max(0, wallTimeMs() - lessonStartedAtRef.current),
+				45 * 60 * 1000,
+			)
+			await appendSessionRecord(
+				buildLessonSessionSummary({
+					id: createSessionId('lesson'),
+					result,
+					durationMs,
+				}),
+			)
+		}
+		navigation.replace('LessonResult', {
+			lessonId: result.lessonId,
+			courseId: result.courseId,
+			correct: result.correct,
+			total: result.total,
+			accuracyPercent: result.accuracyPercent,
+			weakSymbolIds: result.weakSymbolIds,
+			passed: result.passed,
+		})
 	}
 
 	const submitAnswer = async (selectedSymbolId: string) => {
@@ -177,10 +308,16 @@ export function LessonScreen ({ navigation }: Props) {
 			selectedSymbolId,
 			correct: isCorrect,
 		}
-		setResults((prev) => {
-			const next = [...prev, record]
-			resultsRef.current = next
-			return next
+		const nextResults = [...resultsRef.current, record]
+		resultsRef.current = nextResults
+		setResults(nextResults)
+		await persistResume({
+			lessonId,
+			courseId,
+			stage: 'quiz',
+			introIndex,
+			questionIndex,
+			results: nextResults,
 		})
 		// One confirmed answer = one SymbolStats attempt (replay never reaches here).
 		await recordSymbolAttempt({
@@ -197,40 +334,23 @@ export function LessonScreen ({ navigation }: Props) {
 		if (!session || !lesson) {
 			return
 		}
-		const next = questionIndex + 1
+		const next = nextUnansweredQuestionIndex(
+			resultsRef.current,
+			session.questions.length,
+		)
 		if (next >= session.questions.length) {
-			const result = buildLessonResult(
-				lesson.id,
-				lesson.courseId,
-				resultsRef.current,
-			)
-			await saveLessonResultAndProgress(result)
-			if (!historyWrittenRef.current) {
-				historyWrittenRef.current = true
-				const durationMs = Math.min(
-					Math.max(0, wallTimeMs() - lessonStartedAtRef.current),
-					45 * 60 * 1000,
-				)
-				await appendSessionRecord(
-					buildLessonSessionSummary({
-						id: createSessionId('lesson'),
-						result,
-						durationMs,
-					}),
-				)
-			}
-			navigation.replace('LessonResult', {
-				lessonId: result.lessonId,
-				courseId: result.courseId,
-				correct: result.correct,
-				total: result.total,
-				accuracyPercent: result.accuracyPercent,
-				weakSymbolIds: result.weakSymbolIds,
-				passed: result.passed,
-			})
+			await finishLesson()
 			return
 		}
 		setQuestionIndex(next)
+		await persistResume({
+			lessonId,
+			courseId,
+			stage: 'quiz',
+			introIndex,
+			questionIndex: next,
+			results: resultsRef.current,
+		})
 	}
 
 	if (loading || !course || !lesson || !session) {
@@ -239,6 +359,81 @@ export function LessonScreen ({ navigation }: Props) {
 				<Text style={{ color: colors.textSecondary }}>
 					Загрузка урока...
 				</Text>
+			</Screen>
+		)
+	}
+
+	if (stage === 'basics') {
+		const tones = starterToneSymbolIds(courseId)
+		return (
+			<Screen>
+				<Text style={[styles.stage, { color: colors.accent }]}>
+					С чего начать
+				</Text>
+				<Text style={[styles.title, { color: colors.textPrimary }]}>
+					Точка и тире
+				</Text>
+				<SurfaceCard style={styles.quizCard}>
+					<Text style={[styles.body, { color: colors.textPrimary }]}>
+						Морзе состоит из коротких и длинных сигналов.
+					</Text>
+					<Text style={[styles.body, { color: colors.textSecondary }]}>
+						Точка — короткий звук. Тире — звук примерно в три раза длиннее.
+					</Text>
+					<Text style={[styles.body, { color: colors.textSecondary }]}>
+						Сначала послушай оба сигнала, затем познакомимся с первыми буквами.
+					</Text>
+				</SurfaceCard>
+				<View style={styles.row}>
+					<AppButton
+						label={busy ? 'Играет…' : 'Прослушать точку'}
+						onPress={async () => {
+							if (busy) {
+								return
+							}
+							setBusy(true)
+							try {
+								await runSymbolPlayback(tones.dotSymbolId)
+							} finally {
+								setBusy(false)
+							}
+						}}
+						disabled={busy}
+						style={styles.flex}
+					/>
+					<AppButton
+						label={busy ? 'Играет…' : 'Прослушать тире'}
+						variant="secondary"
+						onPress={async () => {
+							if (busy) {
+								return
+							}
+							setBusy(true)
+							try {
+								await runSymbolPlayback(tones.dashSymbolId)
+							} finally {
+								setBusy(false)
+							}
+						}}
+						disabled={busy}
+						style={styles.flex}
+					/>
+				</View>
+				<AppButton
+					label="К первым буквам"
+					onPress={() => {
+						setStage('intro')
+						void persistResume({
+							lessonId,
+							courseId,
+							stage: 'intro',
+							introIndex: 0,
+							questionIndex: 0,
+							results: [],
+						})
+					}}
+					style={styles.primaryAction}
+				/>
 			</Screen>
 		)
 	}
@@ -254,7 +449,9 @@ export function LessonScreen ({ navigation }: Props) {
 					{lesson.title}
 				</Text>
 				<Text style={[styles.body, { color: colors.textSecondary }]}>
-					Новый символ {introIndex + 1} из {lesson.newSymbolIds.length}
+					{starter
+						? `Первая буква ${introIndex + 1} из ${lesson.newSymbolIds.length}. Послушай образец и запомни ритм.`
+						: `Новый символ ${introIndex + 1} из ${lesson.newSymbolIds.length}`}
 				</Text>
 				{symbol ? (
 					<VisualMnemonicCard
@@ -285,9 +482,26 @@ export function LessonScreen ({ navigation }: Props) {
 						variant="secondary"
 						onPress={() => {
 							if (introIndex + 1 < lesson.newSymbolIds.length) {
-								setIntroIndex((v) => v + 1)
+								const nextIntro = introIndex + 1
+								setIntroIndex(nextIntro)
+								void persistResume({
+									lessonId,
+									courseId,
+									stage: 'intro',
+									introIndex: nextIntro,
+									questionIndex: 0,
+									results: [],
+								})
 							} else {
 								setStage('quiz')
+								void persistResume({
+									lessonId,
+									courseId,
+									stage: 'quiz',
+									introIndex,
+									questionIndex: 0,
+									results: resultsRef.current,
+								})
 							}
 						}}
 						style={styles.flex}
@@ -298,14 +512,23 @@ export function LessonScreen ({ navigation }: Props) {
 	}
 
 	const expected = question ? getSymbolById(question.symbolId) : null
+	const answerCopy = feedback && expected
+		? buildLessonAnswerFeedback({
+			lessonId,
+			isCorrect: feedback.isCorrect,
+			expectedSymbolId: expected.id,
+		})
+		: null
 	return (
 		<Screen>
 			<Text style={[styles.stage, { color: colors.accent }]}>
-				{question?.stage === 'recognition'
-					? 'Узнай символ'
-					: question?.stage === 'review'
-						? 'Закрепление'
-						: 'Мини-проверка'}
+				{starter
+					? 'Тренировка'
+					: question?.stage === 'recognition'
+						? 'Узнай символ'
+						: question?.stage === 'review'
+							? 'Закрепление'
+							: 'Мини-проверка'}
 			</Text>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
 				Вопрос {questionIndex + 1} / {session.questions.length}
@@ -356,13 +579,16 @@ export function LessonScreen ({ navigation }: Props) {
 				})}
 			</View>
 
-			{feedback && expected ? (
+			{feedback && expected && answerCopy ? (
 				<SurfaceCard>
 					<Text style={[styles.body, { color: colors.textPrimary }]}>
-						{feedback.isCorrect
-							? 'Верно!'
-							: `Неверно. Правильный ответ: ${expected.character}`}
+						{answerCopy.title}
 					</Text>
+					{answerCopy.detail ? (
+						<Text style={[styles.body, { color: colors.textSecondary }]}>
+							{answerCopy.detail}
+						</Text>
+					) : null}
 					{!feedback.isCorrect ? (
 						<VisualMnemonicCard symbolId={expected.id} />
 					) : null}
@@ -419,5 +645,9 @@ const styles = StyleSheet.create({
 	},
 	option: {
 		alignSelf: 'stretch',
+	},
+	primaryAction: {
+		alignSelf: 'stretch',
+		marginTop: spacing.md,
 	},
 })

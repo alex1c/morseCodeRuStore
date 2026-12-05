@@ -5,6 +5,28 @@
 /** ISO date string YYYY-MM-DD in local calendar terms (stored as plain string). */
 export type LocalDateString = string
 
+/** In-progress lesson stage persisted so a user can continue after leaving. */
+export type LessonResumeStage = 'basics' | 'intro' | 'quiz'
+
+/**
+ * Compact unfinished-lesson snapshot stored on learning progress.
+ * Question order stays stable because the lesson seed is derived from the id.
+ */
+export type LessonResumeState = {
+	lessonId: string
+	courseId: string
+	stage: LessonResumeStage
+	introIndex: number
+	questionIndex: number
+	results: {
+		questionId: string
+		expectedSymbolId: string
+		selectedSymbolId: string | null
+		correct: boolean
+	}[]
+	startedAtMs: number
+}
+
 export type LearningProgress = {
 	/** Active course id (ru-main or latin-main). */
 	currentCourseId: string
@@ -20,6 +42,8 @@ export type LearningProgress = {
 	knownSymbolIds: string[]
 	/** Last practice/session calendar date, or null if never practiced. */
 	lastSessionDate: LocalDateString | null
+	/** Unfinished lesson snapshot, or null when no lesson is in progress. */
+	lessonResume?: LessonResumeState | null
 }
 
 export const DEFAULT_LEARNING_PROGRESS: LearningProgress = {

@@ -13,6 +13,8 @@ export {
 
 export type {
 	LearningProgress,
+	LessonResumeStage,
+	LessonResumeState,
 	LocalDateString,
 	SymbolStats,
 	SymbolStatsMap,

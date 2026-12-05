@@ -158,6 +158,8 @@ export async function saveLessonResultAndProgress (
 		knownSymbolIds: [...knownSymbols],
 		bestLessonScorePercentById: bestMap,
 		lastSessionDate: toLocalDateString(),
+		// The finished lesson must not reopen from a leftover snapshot.
+		lessonResume: null,
 	})
 }
 

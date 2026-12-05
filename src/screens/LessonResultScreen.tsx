@@ -13,6 +13,7 @@ import { BannerAdSlot, useRunAfterInterstitial } from '@/src/ads'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import {
+	buildLessonResultCopy,
 	getLessonById,
 	getSymbolById,
 	LESSON_PASS_THRESHOLD_PERCENT,
@@ -26,6 +27,12 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 	const { colors } = useTheme()
 	const runAfterAd = useRunAfterInterstitial()
 	const lesson = getLessonById(route.params.lessonId)
+	const resultCopy = buildLessonResultCopy({
+		lessonId: route.params.lessonId,
+		passed: route.params.passed,
+		correct: route.params.correct,
+		total: route.params.total,
+	})
 	const weakChars = route.params.weakSymbolIds
 		.map((id) => getSymbolById(id)?.character ?? '?')
 		.join(' ')
@@ -50,7 +57,7 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 			includeBottomSafeArea={false}
 		>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Урок завершён
+				{resultCopy.title}
 			</Text>
 			<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
 				{lesson?.title}
@@ -67,9 +74,7 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 					Порог прохождения: {LESSON_PASS_THRESHOLD_PERCENT}%
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					{route.params.passed
-						? 'Урок засчитан и следующий открыт.'
-						: 'Можно повторить, следующий урок уже доступен.'}
+					{resultCopy.message}
 				</Text>
 				{weakChars ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>

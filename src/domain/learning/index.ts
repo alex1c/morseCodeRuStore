@@ -28,3 +28,14 @@ export {
 	buildLessonResult,
 	LESSON_PASS_THRESHOLD_PERCENT,
 } from './result'
+export {
+	buildLessonAnswerFeedback,
+	buildLessonResultCopy,
+	homeLearningCtaLabel,
+	isStarterLesson,
+	lessonQuestionTotal,
+	lessonSessionSeed,
+	nextUnansweredQuestionIndex,
+	resumeMatchesLesson,
+	starterToneSymbolIds,
+} from './starter'

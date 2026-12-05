@@ -14,6 +14,7 @@ function makeLesson (
 	title: string,
 	newSymbolIds: string[],
 	reviewSymbolIds: string[],
+	questionCount?: Lesson['questionCount'],
 ): Lesson {
 	return {
 		id,
@@ -23,12 +24,19 @@ function makeLesson (
 		description: 'Короткий урок: знакомство, узнавание, закрепление и мини-проверка.',
 		newSymbolIds,
 		reviewSymbolIds,
-		questionCount: {
+		questionCount: questionCount ?? {
 			recognition: 4,
 			review: 4,
 			miniCheck: 12,
 		},
 	}
+}
+
+/** First-lesson quiz stays short so a beginner can finish in 1–2 minutes. */
+const STARTER_QUESTION_COUNT: Lesson['questionCount'] = {
+	recognition: 4,
+	review: 2,
+	miniCheck: 2,
 }
 
 const RU_CORE = [
@@ -37,7 +45,15 @@ const RU_CORE = [
 ]
 
 const RU_LESSONS: Lesson[] = [
-	makeLesson('ru-lesson-1', 'ru-main', 'Начало', 'Урок 1: А и Т', ['ru-a', 'ru-t'], ['ru-n', 'ru-o']),
+	makeLesson(
+		'ru-lesson-1',
+		'ru-main',
+		'Начало',
+		'Урок 1: А и Т',
+		['ru-a', 'ru-t'],
+		['ru-n', 'ru-o'],
+		STARTER_QUESTION_COUNT,
+	),
 	makeLesson('ru-lesson-2', 'ru-main', 'Начало', 'Урок 2: Н и О', ['ru-n', 'ru-o'], ['ru-a', 'ru-t']),
 	makeLesson('ru-lesson-3', 'ru-main', 'Начало', 'Урок 3: И и С', ['ru-i', 'ru-s'], ['ru-a', 'ru-t', 'ru-n', 'ru-o']),
 	makeLesson('ru-lesson-4', 'ru-main', 'Основные буквы', 'Урок 4: Р и В', ['ru-r', 'ru-v'], ['ru-a', 'ru-t', 'ru-n', 'ru-o', 'ru-i', 'ru-s']),
@@ -200,7 +216,15 @@ const LATIN_CORE = [
 ]
 
 const LATIN_LESSONS: Lesson[] = [
-	makeLesson('latin-lesson-1', 'latin-main', 'Начало', 'Lesson 1: E and T', ['latin-e', 'latin-t'], ['latin-a', 'latin-n']),
+	makeLesson(
+		'latin-lesson-1',
+		'latin-main',
+		'Начало',
+		'Lesson 1: E and T',
+		['latin-e', 'latin-t'],
+		['latin-a', 'latin-n'],
+		STARTER_QUESTION_COUNT,
+	),
 	makeLesson('latin-lesson-2', 'latin-main', 'Начало', 'Lesson 2: A and N', ['latin-a', 'latin-n'], ['latin-e', 'latin-t']),
 	makeLesson('latin-lesson-3', 'latin-main', 'Начало', 'Lesson 3: O and I', ['latin-o', 'latin-i'], ['latin-e', 'latin-t', 'latin-a', 'latin-n']),
 	makeLesson('latin-lesson-4', 'latin-main', 'Основные буквы', 'Lesson 4: S and R', ['latin-s', 'latin-r'], ['latin-e', 'latin-t', 'latin-a', 'latin-n', 'latin-o', 'latin-i']),
