@@ -9,7 +9,7 @@ export const APP_DISPLAY_NAME = 'Морзе-тренер'
 export const APP_DESCRIPTION = 'Тренажёр азбуки Морзе'
 
 export const APP_DEVELOPER = 'ForestMusic'
-export const APP_VERSION = '1.0.0'
+export const APP_VERSION = '1.1.0'
 export const APP_PACKAGE = 'com.calculatorplatform.morsecodetrainer'
 
 /** Developer site (ForestMusic infrastructure). */

@@ -36,11 +36,11 @@ describe('release identity', () => {
 	test('app name package version are consistent', () => {
 		expect(APP_DISPLAY_NAME).toBe('Морзе-тренер')
 		expect(APP_PACKAGE).toBe('com.calculatorplatform.morsecodetrainer')
-		expect(APP_VERSION).toBe('1.0.0')
+		expect(APP_VERSION).toBe('1.1.0')
 		expect(appJson.expo.name).toBe('Морзе-тренер')
 		expect(appJson.expo.android?.package).toBe(APP_PACKAGE)
-		expect(appJson.expo.version).toBe('1.0.0')
-		expect(appJson.expo.android?.versionCode).toBe(1)
+		expect(appJson.expo.version).toBe('1.1.0')
+		expect(appJson.expo.android?.versionCode).toBe(2)
 	})
 
 	test('privacy policy URL is ForestMusic canonical path', () => {
