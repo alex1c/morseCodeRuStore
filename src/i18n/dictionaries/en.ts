@@ -44,6 +44,7 @@ export const en: MessageCatalog = {
 	'nav.reference': 'Reference',
 	'nav.learning': 'Learning',
 	'nav.settings': 'Settings',
+	'nav.koch': 'Koch method',
 
 	'onboarding.title': 'Learn to copy Morse code by ear',
 	'onboarding.subtitle': 'A short path from the first letters to confident copying.',
@@ -101,6 +102,24 @@ export const en: MessageCatalog = {
 	'settings.farnsworthHint':
 		'Characters keep the chosen WPM speed; the gaps between them are stretched.',
 	'settings.farnsworthA11y': 'Spacing {value}',
+	'settings.effectiveWpm': 'Effective speed: {wpm} WPM',
+	'settings.effectiveHint':
+		'Characters keep the character speed. Overall speed sets PARIS spacing.',
+	'settings.effectiveDown': 'Decrease effective speed',
+	'settings.effectiveUp': 'Increase effective speed',
+	'koch.title': 'Koch method',
+	'koch.explain':
+		'Koch teaches you to copy characters at full speed from the start. Begin with two symbols, then add one after a confident session.',
+	'koch.order':
+		'Character order is documented separately for the Russian and international alphabets.',
+	'koch.sessionNote':
+		'A new symbol is added after a full 20-item session with accuracy of at least 90%.',
+	'koch.level': 'Level: {current} of {total}',
+	'koch.symbols': 'Now: {symbols}',
+	'koch.next': 'Next symbol: {symbol}',
+	'koch.ready': 'Every symbol in this alphabet is already unlocked.',
+	'koch.start': 'Start Koch session',
+	'koch.promoted': 'New symbol unlocked: {symbol}',
 	'settings.tone': 'Tone frequency',
 	'settings.toneDown': 'Decrease tone frequency',
 	'settings.toneUp': 'Increase tone frequency',

@@ -29,6 +29,8 @@ import {
 	computeStreakState,
 	generateQuestionOptions,
 	getSymbolById,
+	kochSymbolPool,
+	nextKochProgress,
 	sequenceToPattern,
 	symbolAttemptsFromAlignment,
 	toLocalDateKey,
@@ -71,10 +73,17 @@ import type { RootStackParamList } from '@/src/navigation/types'
 import {
 	appendSessionRecord,
 	getDailyState,
+	getKochProgress,
 	recordDailyCompletion,
 	recordSymbolAttempt,
+	saveKochProgress,
 	saveReceiveSettings,
 } from '@/src/storage'
+import {
+	displayedEffectiveWpm,
+	playbackTimingFromSettings,
+	speedPatchFromEffectiveWpm,
+} from '@/src/features/playback/timingOptions'
 import { spacing, typography, useTheme } from '@/src/theme'
 import { localizePlaybackError, useOptionalI18n } from '@/src/i18n'
 import { wallTimeMs } from '@/src/utils/clock'
@@ -232,7 +241,10 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 	const playQuestion = useCallback(async (
 		question: ReceiveQuestion,
 		asReplay: boolean,
-		playbackOverride?: { farnsworthMultiplier: number },
+		playbackOverride?: {
+			farnsworthMultiplier?: number
+			effectiveWpm?: number
+		},
 	) => {
 		clearAutoAdvance()
 		const generation = playGenerationRef.current + 1
@@ -242,13 +254,10 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 		}
 		applyMachine({ type: 'PLAY_STARTED' })
 
-		const timing = {
-			characterWpm: settingsRef.current.characterWpm,
-			farnsworthMultiplier:
-				playbackOverride?.farnsworthMultiplier ??
-				settingsRef.current.farnsworthMultiplier,
-			frequencyHz: settingsRef.current.toneFrequencyHz,
-		}
+		const timing = playbackTimingFromSettings(
+			settingsRef.current,
+			playbackOverride,
+		)
 
 		const result = isMultiCharQuestion(question)
 			? await playbackRef.current.playText(
@@ -469,13 +478,50 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 				return
 			}
 
+			let kochPromoted = false
+			let kochNextCharacter: string | null = null
+			if (route.params.koch) {
+				const stored = await getKochProgress()
+				const alphabet = route.params.koch.alphabet
+				const promotion = nextKochProgress({
+					alphabet,
+					unlockedCount: stored[alphabet].unlockedCount,
+					accuracyPercent: result.accuracyPercent,
+					sessionComplete: result.total === settingsSnapshot.sessionLength,
+					finiteSession: settingsSnapshot.sessionLength !== 'infinite',
+				})
+				if (promotion.promoted) {
+					await saveKochProgress({
+						...stored,
+						[alphabet]: { unlockedCount: promotion.unlockedCount },
+					})
+					kochPromoted = true
+					const nextId = kochSymbolPool(
+						alphabet,
+						promotion.unlockedCount,
+					).at(-1)
+					kochNextCharacter = nextId
+						? (getSymbolById(nextId)?.character ?? null)
+						: null
+				}
+			}
+
 			navigation.replace('ReceiveResult', {
 				result,
 				settings: settingsSnapshot,
-				symbolPool,
+				symbolPool: route.params.koch
+					? kochSymbolPool(
+						route.params.koch.alphabet,
+						(await getKochProgress())[route.params.koch.alphabet]
+							.unlockedCount,
+					)
+					: symbolPool,
 				weights,
 				durationMs,
 				sessionSource: source,
+				koch: route.params.koch,
+				kochPromoted,
+				kochNextCharacter,
 			})
 		})()
 	}, [
@@ -488,6 +534,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 		route.params.weights,
 		route.params.sessionSource,
 		route.params.planMeta?.mixSummary,
+		route.params.koch,
 	])
 
 	useFocusEffect(
@@ -667,6 +714,14 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 	const playBreakdown = () => {
 		const current = currentQuestion(ctxRef.current)
 		if (!current) {
+			return
+		}
+		if (typeof settingsRef.current.effectiveWpm === 'number') {
+			const slower = Math.max(
+				5,
+				Math.floor(settingsRef.current.effectiveWpm / 2),
+			)
+			void playQuestion(current, true, { effectiveWpm: slower })
 			return
 		}
 		const bumped = Math.max(
@@ -1089,6 +1144,46 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 				<Text style={[styles.hint, { color: colors.textTertiary }]}>
 					{t('settings.farnsworthHint')}
 				</Text>
+				<View style={styles.row}>
+					<AppButton
+						label={`${displayedEffectiveWpm(settings)} −`}
+						variant="secondary"
+						disabled={controlsLocked}
+						style={styles.flex}
+						accessibilityLabel={t('settings.effectiveWpm', {
+							wpm: displayedEffectiveWpm(settings),
+						})}
+						onPress={() => {
+							void liveUpdate(
+								speedPatchFromEffectiveWpm({
+									characterWpm: settings.characterWpm,
+									effectiveWpm:
+										displayedEffectiveWpm(settings) - 1,
+									farnsworthMultiplier:
+										settings.farnsworthMultiplier,
+								}),
+							)
+						}}
+					/>
+					<AppButton
+						label="+"
+						variant="secondary"
+						disabled={controlsLocked}
+						style={styles.flex}
+						accessibilityLabel={t('settings.effectiveUp')}
+						onPress={() => {
+							void liveUpdate(
+								speedPatchFromEffectiveWpm({
+									characterWpm: settings.characterWpm,
+									effectiveWpm:
+										displayedEffectiveWpm(settings) + 1,
+									farnsworthMultiplier:
+										settings.farnsworthMultiplier,
+								}),
+							)
+						}}
+					/>
+				</View>
 				<View style={styles.wrap}>
 					{RECEIVE_SPACING_OPTIONS.map((value) => (
 						<AppButton
@@ -1108,7 +1203,10 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 									: t('receive.unselectedState'),
 							})}
 							onPress={() => {
-								void liveUpdate({ farnsworthMultiplier: value })
+								void liveUpdate({
+									farnsworthMultiplier: value,
+									effectiveWpm: undefined,
+								})
 							}}
 						/>
 					))}

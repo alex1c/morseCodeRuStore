@@ -107,6 +107,7 @@ export type BuildTimelineForTextOptions = {
 	alphabet: AlphabetContext
 	characterWpm: number
 	farnsworthMultiplier?: number
+	effectiveWpm?: number
 }
 
 /** Convenience: encode text then build timeline. */
@@ -117,6 +118,7 @@ export function buildTimelineForText (
 	const timing = createTimingModel({
 		characterWpm: options.characterWpm,
 		farnsworthMultiplier: options.farnsworthMultiplier,
+		effectiveWpm: options.effectiveWpm,
 	})
 	const encoded = encodeText(text, options.alphabet)
 	return buildTimelineFromTokens(encoded.tokens, timing)

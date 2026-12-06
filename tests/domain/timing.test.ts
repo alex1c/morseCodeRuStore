@@ -3,13 +3,17 @@
  */
 
 import {
+	PARIS_UNITS,
 	TIMING_UNITS,
 	buildTimelineForCode,
 	buildTimelineForText,
 	createTimingModel,
+	createTimingModelFromEffectiveWpm,
 	durationMsFromUnits,
+	resolveEffectiveWpm,
 	unitMsFromWpm,
 } from '@/src/domain/morse'
+import { playbackTimingFromSettings } from '@/src/features/playback/timingOptions'
 
 describe('international Morse timing constants', () => {
 	test('uses standard unit ratios', () => {
@@ -127,6 +131,45 @@ describe('Farnsworth', () => {
 			timeline.events.find((e) => e.type === 'tone' && e.element === 'dot')
 				?.durationMs,
 		).toBe(60)
+	})
+})
+
+describe('PARIS Farnsworth effective WPM', () => {
+	test('keeps PARIS totals and stretches only spacing', () => {
+		expect(PARIS_UNITS.characters + PARIS_UNITS.spacing).toBe(50)
+		const model = createTimingModelFromEffectiveWpm(20, 10)
+		expect(model.dotMs).toBe(60)
+		expect(model.dashMs).toBe(180)
+		expect(model.intraGapMs).toBe(60)
+		expect(model.effectiveWpm).toBe(10)
+
+		const wordMs = 60_000 / 10
+		const characterMs = PARIS_UNITS.characters * model.unitMs
+		const spacingUnitMs = (wordMs - characterMs) / PARIS_UNITS.spacing
+		expect(model.letterGapMs).toBe(Math.round(3 * spacingUnitMs))
+		expect(model.wordGapMs).toBe(Math.round(7 * spacingUnitMs))
+		expect(model.letterGapMs).toBeGreaterThan(180)
+	})
+
+	test('legacy multiplier timing stays unchanged when effective WPM is absent', () => {
+		const legacy = createTimingModel({
+			characterWpm: 20,
+			farnsworthMultiplier: 2,
+		})
+		expect(legacy.letterGapMs).toBe(360)
+		expect(
+			playbackTimingFromSettings({
+				characterWpm: 12,
+				farnsworthMultiplier: 1.5,
+				toneFrequencyHz: 600,
+			}).effectiveWpm,
+		).toBeUndefined()
+		expect(
+			resolveEffectiveWpm({
+				characterWpm: 12,
+				farnsworthMultiplier: 1.5,
+			}),
+		).toBe(8)
 	})
 })
 

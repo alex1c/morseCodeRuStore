@@ -26,6 +26,8 @@ All event durations use `Math.round(units * unitMs [* farnsworthMultiplier])`.
 
 Optional helper: `farnsworthMultiplierFromSpeeds(characterWpm, effectiveWpm) ≈ characterWpm / effectiveWpm` (simplified gap scale; not a full ARRL PARIS redistributor).
 
+When `effectiveWpm` is saved, letter and word gaps use the ARRL PARIS formula: characters keep `characterWpm`, and the extra time needed to reach the overall speed is spread across the 19 PARIS spacing units. Stored settings that only have `farnsworthMultiplier` keep the previous gap scale.
+
 ## Contested Russian letters
 
 | Letter | Decision |

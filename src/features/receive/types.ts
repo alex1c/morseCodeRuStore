@@ -30,6 +30,10 @@ export type ReceiveSettings = {
 	sessionLength: ReceiveSessionLength
 	characterWpm: number
 	farnsworthMultiplier: number
+	/**
+	 * Optional overall PARIS speed. Absent values keep legacy multiplier timing.
+	 */
+	effectiveWpm?: number
 	toneFrequencyHz: number
 	/** What material to practice this session. */
 	contentKind: ReceiveContentKind

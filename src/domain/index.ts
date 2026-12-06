@@ -4,6 +4,7 @@
  */
 
 export * from './morse'
+export * from './koch'
 export * from './learning'
 export * from './learning-guide'
 export * from './visual-mnemonic'

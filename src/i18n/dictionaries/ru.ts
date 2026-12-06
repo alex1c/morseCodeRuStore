@@ -42,6 +42,7 @@ export const ru = {
 	'nav.reference': 'Справочник',
 	'nav.learning': 'Обучение',
 	'nav.settings': 'Настройки',
+	'nav.koch': 'Метод Коха',
 
 	'onboarding.title': 'Научитесь понимать Морзе на слух',
 	'onboarding.subtitle': 'Короткий путь от первых букв до уверенного приёма.',
@@ -99,6 +100,24 @@ export const ru = {
 	'settings.farnsworthHint':
 		'Символы звучат с выбранной скоростью WPM, а паузы между ними увеличиваются.',
 	'settings.farnsworthA11y': 'Интервалы {value}',
+	'settings.effectiveWpm': 'Эффективная скорость: {wpm} WPM',
+	'settings.effectiveHint':
+		'Символы звучат со скоростью символов, а общая скорость задаёт паузы по стандарту PARIS.',
+	'settings.effectiveDown': 'Уменьшить эффективную скорость',
+	'settings.effectiveUp': 'Увеличить эффективную скорость',
+	'koch.title': 'Метод Коха',
+	'koch.explain':
+		'Кох учит принимать символы сразу на высокой скорости. Сначала два знака, затем по одному новому после уверенной сессии.',
+	'koch.order':
+		'Порядок символов документирован отдельно для русской и международной азбуки.',
+	'koch.sessionNote':
+		'Новый символ добавляется после полной сессии из 20 заданий при точности не ниже 90%.',
+	'koch.level': 'Уровень: {current} из {total}',
+	'koch.symbols': 'Сейчас: {symbols}',
+	'koch.next': 'Следующий символ: {symbol}',
+	'koch.ready': 'Все символы этого алфавита уже открыты.',
+	'koch.start': 'Начать сессию Коха',
+	'koch.promoted': 'Открыт новый символ: {symbol}',
 	'settings.tone': 'Частота тона',
 	'settings.toneDown': 'Уменьшить частоту тона',
 	'settings.toneUp': 'Увеличить частоту тона',

@@ -9,6 +9,7 @@ import { CourseScreen } from '@/src/screens/CourseScreen'
 import { DailyResultScreen } from '@/src/screens/DailyResultScreen'
 import { ErrorsScreen } from '@/src/screens/ErrorsScreen'
 import { HomeScreen } from '@/src/screens/HomeScreen'
+import { KochScreen } from '@/src/screens/KochScreen'
 import { LearningScreen } from '@/src/screens/LearningScreen'
 import { LessonScreen } from '@/src/screens/LessonScreen'
 import { LessonResultScreen } from '@/src/screens/LessonResultScreen'
@@ -89,6 +90,11 @@ export function RootNavigator ({
 					name="Receive"
 					component={ReceiveScreen}
 					options={{ title: t('nav.receive') }}
+				/>
+				<Stack.Screen
+					name="Koch"
+					component={KochScreen}
+					options={{ title: t('nav.koch') }}
 				/>
 				<Stack.Screen
 					name="ReceiveSession"

@@ -18,6 +18,7 @@ import { getMorseAudioService } from '@/src/features/morseAudio'
 export type PlaybackTimingOptions = {
 	characterWpm: number
 	farnsworthMultiplier: number
+	effectiveWpm?: number
 	frequencyHz: number
 }
 
@@ -59,6 +60,7 @@ export function scheduleHighlightsFromTimeline (
 	const timing = createTimingModel({
 		characterWpm: options.characterWpm,
 		farnsworthMultiplier: options.farnsworthMultiplier,
+		effectiveWpm: options.effectiveWpm,
 	})
 	const timeline = buildTimelineForCode(code, timing)
 	let elapsed = 0
@@ -90,6 +92,7 @@ export function scheduleCharacterHighlightsFromText (
 	const timing = createTimingModel({
 		characterWpm: options.characterWpm,
 		farnsworthMultiplier: options.farnsworthMultiplier,
+		effectiveWpm: options.effectiveWpm,
 	})
 	const encoded = encodeText(text, alphabet)
 	let elapsed = 0
@@ -184,6 +187,7 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 				await getMorseAudioService().playCode(code, {
 					characterWpm: options.characterWpm,
 					farnsworthMultiplier: options.farnsworthMultiplier,
+					effectiveWpm: options.effectiveWpm,
 					frequencyHz: options.frequencyHz,
 				})
 			})
@@ -233,6 +237,7 @@ export function createSymbolPlaybackController (): SymbolPlaybackController {
 					alphabet,
 					characterWpm: options.characterWpm,
 					farnsworthMultiplier: options.farnsworthMultiplier,
+					effectiveWpm: options.effectiveWpm,
 					frequencyHz: options.frequencyHz,
 				})
 			})

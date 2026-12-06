@@ -177,6 +177,7 @@ export function createExpoAudioMorseAudioService (): MorseAudioService {
 			const timing = createTimingModel({
 				characterWpm: options.characterWpm,
 				farnsworthMultiplier: options.farnsworthMultiplier,
+				effectiveWpm: options.effectiveWpm,
 			})
 			const timeline = buildTimelineForCode(code, timing)
 			await playTimeline(timeline, options)
@@ -186,6 +187,7 @@ export function createExpoAudioMorseAudioService (): MorseAudioService {
 				alphabet: options.alphabet,
 				characterWpm: options.characterWpm,
 				farnsworthMultiplier: options.farnsworthMultiplier,
+				effectiveWpm: options.effectiveWpm,
 			})
 			await playTimeline(timeline, options)
 		},

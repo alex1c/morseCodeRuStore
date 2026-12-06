@@ -557,6 +557,10 @@ export function HomeScreen ({ navigation }: Props) {
 			</Text>
 			<SurfaceCard style={styles.secondaryCard}>
 				<SecondaryLink
+					label={t('nav.koch')}
+					onPress={() => goCalm('Koch')}
+				/>
+				<SecondaryLink
 					label={t('nav.errors')}
 					onPress={() => goCalm('Errors')}
 				/>

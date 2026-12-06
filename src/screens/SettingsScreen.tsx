@@ -37,6 +37,10 @@ import {
 	type RustoreAdsConsentState,
 } from '@/src/privacy/rustore-ads-consent'
 import { useAppBootstrap } from '@/src/features/bootstrap/AppBootstrap'
+import {
+	displayedEffectiveWpm,
+	speedPatchFromEffectiveWpm,
+} from '@/src/features/playback/timingOptions'
 import type { RootStackParamList } from '@/src/navigation/types'
 import {
 	getReceiveSettings,
@@ -121,6 +125,7 @@ export function SettingsScreen ({ navigation }: Props) {
 		const signalTouched =
 			patch.targetWpm != null ||
 			patch.farnsworthMultiplier != null ||
+			patch.effectiveWpm != null ||
 			patch.toneFrequencyHz != null
 		if (signalTouched) {
 			const [receive, transmit] = await Promise.all([
@@ -132,6 +137,7 @@ export function SettingsScreen ({ navigation }: Props) {
 					...receive,
 					characterWpm: next.targetWpm,
 					farnsworthMultiplier: next.farnsworthMultiplier,
+					effectiveWpm: next.effectiveWpm,
 					toneFrequencyHz: next.toneFrequencyHz,
 				}),
 				// Transmit has no Farnsworth gaps — sync WPM + tone only.
@@ -331,12 +337,21 @@ export function SettingsScreen ({ navigation }: Props) {
 						variant="secondary"
 						accessibilityLabel={t('settings.wpmDown')}
 						onPress={() => {
+							const targetWpm = clamp(
+								prefs.targetWpm - WPM_STEP,
+								WPM_MIN,
+								WPM_MAX,
+							)
 							void patchPrefs({
-								targetWpm: clamp(
-									prefs.targetWpm - WPM_STEP,
-									WPM_MIN,
-									WPM_MAX,
-								),
+								targetWpm,
+								...(prefs.effectiveWpm != null
+									? {
+										effectiveWpm: Math.min(
+											prefs.effectiveWpm,
+											targetWpm,
+										),
+									}
+									: {}),
 							})
 						}}
 						style={styles.stepperBtn}
@@ -376,9 +391,68 @@ export function SettingsScreen ({ navigation }: Props) {
 				<Text style={[styles.rowLabel, { color: colors.textSecondary }]}>
 					{t('settings.farnsworthHint')}
 				</Text>
+				<Text style={[styles.rowLabel, { color: colors.textTertiary }]}>
+					{t('settings.effectiveWpm', {
+						wpm: displayedEffectiveWpm({
+							characterWpm: prefs.targetWpm,
+							farnsworthMultiplier: prefs.farnsworthMultiplier,
+							effectiveWpm: prefs.effectiveWpm,
+						}),
+					})}
+				</Text>
+				<Text style={[styles.rowLabel, { color: colors.textSecondary }]}>
+					{t('settings.effectiveHint')}
+				</Text>
+				<View style={styles.stepperRow}>
+					<AppButton
+						label="−"
+						variant="secondary"
+						accessibilityLabel={t('settings.effectiveDown')}
+						onPress={() => {
+							const current = displayedEffectiveWpm({
+								characterWpm: prefs.targetWpm,
+								farnsworthMultiplier: prefs.farnsworthMultiplier,
+								effectiveWpm: prefs.effectiveWpm,
+							})
+							void patchPrefs(
+								speedPatchFromEffectiveWpm({
+									characterWpm: prefs.targetWpm,
+									effectiveWpm: current - 1,
+									farnsworthMultiplier:
+										prefs.farnsworthMultiplier,
+								}),
+							)
+						}}
+						style={styles.stepperBtn}
+					/>
+					<AppButton
+						label="+"
+						variant="secondary"
+						accessibilityLabel={t('settings.effectiveUp')}
+						onPress={() => {
+							const current = displayedEffectiveWpm({
+								characterWpm: prefs.targetWpm,
+								farnsworthMultiplier: prefs.farnsworthMultiplier,
+								effectiveWpm: prefs.effectiveWpm,
+							})
+							void patchPrefs(
+								speedPatchFromEffectiveWpm({
+									characterWpm: prefs.targetWpm,
+									effectiveWpm: current + 1,
+									farnsworthMultiplier:
+										prefs.farnsworthMultiplier,
+								}),
+							)
+						}}
+						style={styles.stepperBtn}
+					/>
+				</View>
+
 				<View style={styles.chipRow}>
 					{FARNSWORTH_OPTIONS.map((value) => {
-						const active = prefs.farnsworthMultiplier === value
+						const active =
+							prefs.effectiveWpm == null &&
+							prefs.farnsworthMultiplier === value
 						return (
 							<AppButton
 								key={value}
@@ -387,6 +461,7 @@ export function SettingsScreen ({ navigation }: Props) {
 								onPress={() => {
 									void patchPrefs({
 										farnsworthMultiplier: value,
+										effectiveWpm: undefined,
 									})
 								}}
 								style={styles.chip}

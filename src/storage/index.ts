@@ -50,7 +50,16 @@ import {
 	type TransmitSymbolStats,
 	type TransmitSymbolStatsMap,
 } from '@/src/features/transmit'
-import { STORAGE_KEYS, STORAGE_SCHEMA_VERSION } from './keys'
+import {
+	KOCH_PROGRESS_STORAGE_KEY,
+	STORAGE_KEYS,
+	STORAGE_SCHEMA_VERSION,
+} from './keys'
+import {
+	DEFAULT_KOCH_PROGRESS,
+	normalizeKochProgress,
+	type KochProgressState,
+} from '@/src/domain/koch'
 import { getActiveStoreId } from '@/src/config/active-store'
 
 /** New Google Play installs start on the international alphabet. RuStore stays Russian. */
@@ -622,6 +631,7 @@ export async function clearAllStorageForTests (): Promise<void> {
 		STORAGE_KEYS.sessionHistory,
 		STORAGE_KEYS.daily,
 		STORAGE_KEYS.toolSettings,
+		KOCH_PROGRESS_STORAGE_KEY,
 		'@morse/ui-preferences-v1',
 	])
 	migrated = false
@@ -629,7 +639,22 @@ export async function clearAllStorageForTests (): Promise<void> {
 	transmitStatsQueue = Promise.resolve()
 }
 
-export { STORAGE_KEYS, STORAGE_SCHEMA_VERSION } from './keys'
+export async function getKochProgress (): Promise<KochProgressState> {
+	await ensureStorageMigrated()
+	const stored = await readJson<Partial<KochProgressState>>(
+		KOCH_PROGRESS_STORAGE_KEY,
+	)
+	return normalizeKochProgress(stored ?? DEFAULT_KOCH_PROGRESS)
+}
+
+export async function saveKochProgress (
+	progress: KochProgressState,
+): Promise<void> {
+	await ensureStorageMigrated()
+	await writeJson(KOCH_PROGRESS_STORAGE_KEY, normalizeKochProgress(progress))
+}
+
+export { KOCH_PROGRESS_STORAGE_KEY, STORAGE_KEYS, STORAGE_SCHEMA_VERSION } from './keys'
 export {
 	DEFAULT_LEARNING_PROGRESS,
 	DEFAULT_USER_PREFERENCES,

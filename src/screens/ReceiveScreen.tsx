@@ -47,6 +47,10 @@ import {
 	useOptionalI18n,
 } from '@/src/i18n'
 import { wallTimeMs } from '@/src/utils/clock'
+import {
+	displayedEffectiveWpm,
+	speedPatchFromEffectiveWpm,
+} from '@/src/features/playback/timingOptions'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Receive'>
 
@@ -691,6 +695,51 @@ export function ReceiveScreen ({ navigation }: Props) {
 				<Text style={[styles.hint, { color: colors.textTertiary }]}>
 					{t('settings.farnsworthHint')}
 				</Text>
+				<Text style={[styles.controlTitle, { color: colors.textPrimary }]}>
+					{t('settings.effectiveWpm', {
+						wpm: displayedEffectiveWpm(settings),
+					})}
+				</Text>
+				<Text style={[styles.hint, { color: colors.textTertiary }]}>
+					{t('settings.effectiveHint')}
+				</Text>
+				<View style={styles.row}>
+					<AppButton
+						label="−"
+						variant="secondary"
+						onPress={() => {
+							void persist({
+								...settings,
+								...speedPatchFromEffectiveWpm({
+									characterWpm: settings.characterWpm,
+									effectiveWpm:
+										displayedEffectiveWpm(settings) - 1,
+									farnsworthMultiplier:
+										settings.farnsworthMultiplier,
+								}),
+							})
+						}}
+						style={styles.flex}
+					/>
+					<AppButton
+						label="+"
+						variant="secondary"
+						onPress={() => {
+							void persist({
+								...settings,
+								...speedPatchFromEffectiveWpm({
+									characterWpm: settings.characterWpm,
+									effectiveWpm:
+										displayedEffectiveWpm(settings) + 1,
+									farnsworthMultiplier:
+										settings.farnsworthMultiplier,
+								}),
+							})
+						}}
+						style={styles.flex}
+					/>
+				</View>
+
 				<View style={styles.wrap}>
 					{RECEIVE_SPACING_OPTIONS.map((value) => (
 						<AppButton
@@ -702,10 +751,12 @@ export function ReceiveScreen ({ navigation }: Props) {
 									: 'secondary'
 							}
 							onPress={() => {
-								void persist({
+								const next = {
 									...settings,
 									farnsworthMultiplier: value,
-								})
+								}
+								delete next.effectiveWpm
+								void persist(next)
 							}}
 							style={styles.chipBtn}
 						/>

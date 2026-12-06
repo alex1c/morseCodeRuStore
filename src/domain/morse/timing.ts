@@ -13,6 +13,16 @@ export const TIMING_UNITS = {
 } as const
 
 /**
+ * PARIS standard word: 50 units total.
+ * 31 units are character elements; 19 units are inter-character / word spacing.
+ */
+export const PARIS_UNITS = {
+	characters: 31,
+	spacing: 19,
+	total: 50,
+} as const
+
+/**
  * PARIS convention: unit duration in milliseconds.
  * unitMs = 1200 / WPM
  */
@@ -43,6 +53,11 @@ export type TimingModel = {
 	 * 1 = standard International spacing.
 	 */
 	farnsworthMultiplier: number
+	/**
+	 * Overall PARIS speed. Equals characterWpm when spacing is standard.
+	 * Present when the model was built from character + effective WPM.
+	 */
+	effectiveWpm: number
 	/** Base unit at character speed (may be fractional before rounding). */
 	unitMs: number
 	dotMs: number
@@ -56,6 +71,11 @@ export type CreateTimingModelInput = {
 	characterWpm: number
 	/** Defaults to 1. Must be >= 1 for slower spacing; values in (0,1) allowed but unusual. */
 	farnsworthMultiplier?: number
+	/**
+	 * When set, letter/word gaps are redistributed with the ARRL PARIS
+	 * Farnsworth formula. Takes precedence over farnsworthMultiplier.
+	 */
+	effectiveWpm?: number
 }
 
 /**
@@ -66,6 +86,12 @@ export function createTimingModel (
 	input: CreateTimingModelInput,
 ): TimingModel {
 	const characterWpm = input.characterWpm
+	if (input.effectiveWpm != null) {
+		return createTimingModelFromEffectiveWpm(
+			characterWpm,
+			input.effectiveWpm,
+		)
+	}
 	const farnsworthMultiplier = input.farnsworthMultiplier ?? 1
 	if (!(farnsworthMultiplier > 0) || !Number.isFinite(farnsworthMultiplier)) {
 		throw new Error(
@@ -76,6 +102,7 @@ export function createTimingModel (
 	return {
 		characterWpm,
 		farnsworthMultiplier,
+		effectiveWpm: characterWpm,
 		unitMs,
 		dotMs: durationMsFromUnits(TIMING_UNITS.dot, unitMs),
 		dashMs: durationMsFromUnits(TIMING_UNITS.dash, unitMs),
@@ -94,16 +121,88 @@ export function createTimingModel (
 }
 
 /**
+ * ARRL Farnsworth timing from the PARIS standard.
+ * Characters keep characterWpm. Extra time needed to reach effectiveWpm
+ * is placed only into the 19 PARIS spacing units.
+ */
+export function createTimingModelFromEffectiveWpm (
+	characterWpm: number,
+	effectiveWpm: number,
+): TimingModel {
+	if (!(effectiveWpm > 0) || !Number.isFinite(effectiveWpm)) {
+		throw new Error(
+			`effectiveWpm must be a positive finite number, got ${effectiveWpm}`,
+		)
+	}
+	const unitMs = unitMsFromWpm(characterWpm)
+	const clampedEffective = Math.min(effectiveWpm, characterWpm)
+	let spacingUnitMs = unitMs
+	if (clampedEffective < characterWpm) {
+		const wordDurationMs = 60_000 / clampedEffective
+		const characterPortionMs = PARIS_UNITS.characters * unitMs
+		const remainingMs = Math.max(0, wordDurationMs - characterPortionMs)
+		spacingUnitMs = remainingMs / PARIS_UNITS.spacing
+	}
+	const farnsworthMultiplier = spacingUnitMs / unitMs
+	return {
+		characterWpm,
+		farnsworthMultiplier,
+		effectiveWpm: clampedEffective,
+		unitMs,
+		dotMs: durationMsFromUnits(TIMING_UNITS.dot, unitMs),
+		dashMs: durationMsFromUnits(TIMING_UNITS.dash, unitMs),
+		intraGapMs: durationMsFromUnits(TIMING_UNITS.intraSymbolGap, unitMs),
+		letterGapMs: Math.round(TIMING_UNITS.letterGap * spacingUnitMs),
+		wordGapMs: Math.round(TIMING_UNITS.wordGap * spacingUnitMs),
+	}
+}
+
+/**
+ * Resolve a stored effective WPM, falling back to the legacy multiplier.
+ * Missing values never rewrite persisted data by themselves.
+ */
+export function resolveEffectiveWpm (input: {
+	characterWpm: number
+	farnsworthMultiplier: number
+	effectiveWpm?: number | null
+	minWpm?: number
+}): number {
+	const minWpm = input.minWpm ?? 5
+	if (
+		typeof input.effectiveWpm === 'number' &&
+		Number.isFinite(input.effectiveWpm)
+	) {
+		return Math.max(
+			minWpm,
+			Math.min(input.characterWpm, Math.round(input.effectiveWpm)),
+		)
+	}
+	const derived = input.characterWpm / Math.max(input.farnsworthMultiplier, 1)
+	return Math.max(minWpm, Math.min(input.characterWpm, Math.round(derived)))
+}
+
+/** Keep the legacy multiplier field aligned with character/effective speeds. */
+export function multiplierFromEffectiveWpm (
+	characterWpm: number,
+	effectiveWpm: number,
+): number {
+	const model = createTimingModelFromEffectiveWpm(characterWpm, effectiveWpm)
+	return Number(model.farnsworthMultiplier.toFixed(3))
+}
+
+/**
  * Compatibility helper for Phase 1 preferences
  * (`targetWpm` + `farnsworthMultiplier`).
  */
 export function createTimingModelFromPreferences (prefs: {
 	targetWpm: number
 	farnsworthMultiplier: number
+	effectiveWpm?: number
 }): TimingModel {
 	return createTimingModel({
 		characterWpm: prefs.targetWpm,
 		farnsworthMultiplier: prefs.farnsworthMultiplier,
+		effectiveWpm: prefs.effectiveWpm,
 	})
 }
 

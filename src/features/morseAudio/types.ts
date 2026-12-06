@@ -14,6 +14,7 @@ export type MorseAudioPlayOptions = {
 	frequencyHz: number
 	characterWpm: number
 	farnsworthMultiplier?: number
+	effectiveWpm?: number
 	alphabet?: AlphabetContext
 }
 

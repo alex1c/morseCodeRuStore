@@ -60,11 +60,15 @@ export {
 } from './codec'
 
 export {
+	PARIS_UNITS,
 	TIMING_UNITS,
 	createTimingModel,
+	createTimingModelFromEffectiveWpm,
 	createTimingModelFromPreferences,
 	durationMsFromUnits,
 	farnsworthMultiplierFromSpeeds,
+	multiplierFromEffectiveWpm,
+	resolveEffectiveWpm,
 	unitMsFromWpm,
 	type CreateTimingModelInput,
 	type TimingModel,

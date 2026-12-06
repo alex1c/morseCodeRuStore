@@ -36,6 +36,7 @@ import {
 	saveSessionHistory,
 	saveSymbolStatsMap,
 	saveTransmitStatsMap,
+	saveKochProgress,
 	saveUserPreferences,
 	STORAGE_KEYS,
 	STORAGE_SCHEMA_VERSION,
@@ -285,4 +286,8 @@ export async function resetProgressKeepingPreferences (): Promise<void> {
 	await saveTransmitStatsMap({})
 	await saveSessionHistory(emptySessionHistory())
 	await saveDailyState(emptyDailyState())
+	await saveKochProgress({
+		RU: { unlockedCount: 2 },
+		LATIN: { unlockedCount: 2 },
+	})
 }

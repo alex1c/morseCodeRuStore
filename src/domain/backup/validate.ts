@@ -177,6 +177,17 @@ function normalizePreferences (
 			base.themePreference,
 			DEFAULT_USER_PREFERENCES.themePreference,
 		),
+		...(typeof base.effectiveWpm === 'number' &&
+		Number.isFinite(base.effectiveWpm)
+			? {
+				effectiveWpm: clamp(
+					Number(base.effectiveWpm),
+					WPM_MIN,
+					WPM_MAX,
+					DEFAULT_USER_PREFERENCES.targetWpm,
+				),
+			}
+			: {}),
 	}
 }
 
@@ -289,6 +300,17 @@ function normalizeReceiveSettings (
 			TONE_MAX,
 			DEFAULT_RECEIVE_SETTINGS.toneFrequencyHz,
 		),
+		...(typeof merged.effectiveWpm === 'number' &&
+		Number.isFinite(merged.effectiveWpm)
+			? {
+				effectiveWpm: clamp(
+					Number(merged.effectiveWpm),
+					WPM_MIN,
+					WPM_MAX,
+					DEFAULT_RECEIVE_SETTINGS.characterWpm,
+				),
+			}
+			: {}),
 	}
 }
 

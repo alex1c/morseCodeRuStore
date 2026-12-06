@@ -30,6 +30,7 @@ export type RootStackParamList = {
 		passed: boolean
 	}
 	Receive: undefined
+	Koch: undefined
 	ReceiveSession: {
 		settings: ReceiveSettings
 		symbolPool: string[]
@@ -49,6 +50,10 @@ export type RootStackParamList = {
 		sessionStartedAtMs?: number
 		/** When provided, use these questions instead of generating. */
 		prebuiltQuestions?: ReceiveQuestion[]
+		/** Koch launch reuses the receive session machine. */
+		koch?: {
+			alphabet: 'RU' | 'LATIN'
+		}
 		planMeta?: {
 			totalItems: number
 			mixSummary: string
@@ -62,6 +67,11 @@ export type RootStackParamList = {
 		weights?: AdaptiveWeightMap
 		durationMs?: number
 		sessionSource?: SessionSource
+		koch?: {
+			alphabet: 'RU' | 'LATIN'
+		}
+		kochPromoted?: boolean
+		kochNextCharacter?: string | null
 	}
 	DailyResult: {
 		result: ReceiveSessionResult

@@ -22,6 +22,8 @@ import type { RootStackParamList } from '@/src/navigation/types'
 import { spacing, typography, useTheme } from '@/src/theme'
 import { useOptionalI18n } from '@/src/i18n'
 import { wallTimeMs } from '@/src/utils/clock'
+import { getKochProgress } from '@/src/storage'
+import { kochSymbolPool } from '@/src/domain'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ReceiveResult'>
 
@@ -29,7 +31,16 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const runAfterAd = useRunAfterInterstitial()
-	const { result, settings, symbolPool, weights, durationMs } = route.params
+	const {
+		result,
+		settings,
+		symbolPool,
+		weights,
+		durationMs,
+		koch,
+		kochPromoted,
+		kochNextCharacter,
+	} = route.params
 
 	// Coarse receive completion — never send answers or Morse text.
 	useEffect(() => {
@@ -86,6 +97,32 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 		.flatMap((item) => item.requiredSymbolIds)
 
 	const retryErrors = () => {
+		if (koch) {
+			void (async () => {
+				const stored = await getKochProgress()
+				const pool = kochSymbolPool(
+					koch.alphabet,
+					stored[koch.alphabet].unlockedCount,
+				)
+				navigation.replace('ReceiveSession', {
+					settings: {
+						...settings,
+						alphabet: koch.alphabet,
+						contentKind: 'symbol',
+						symbolPreset: 'custom',
+						customSymbolIds: pool,
+						sessionLength: 20,
+					},
+					symbolPool: pool,
+					seed: wallTimeMs() % 1_000_000,
+					weights,
+					sessionSource: 'receive',
+					sessionStartedAtMs: wallTimeMs(),
+					koch,
+				})
+			})()
+			return
+		}
 		if (multiWrongItems.length > 0) {
 			const count = multiWrongItems.length
 			const sessionLength =
@@ -101,6 +138,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 				weights,
 				sessionSource: 'receive',
 				sessionStartedAtMs: wallTimeMs(),
+				koch,
 				retryItems: multiWrongItems.map((item) => ({
 					text: item.text,
 					contentKind: item.contentKind as Exclude<
@@ -129,6 +167,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 				weights,
 				sessionSource: 'receive',
 				sessionStartedAtMs: wallTimeMs(),
+				koch,
 			})
 		}
 	}
@@ -169,6 +208,11 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 								}),
 					})}
 				</Text>
+				{kochPromoted && kochNextCharacter ? (
+					<Text style={[styles.meta, { color: colors.primary }]}>
+						{t('koch.promoted', { symbol: kochNextCharacter })}
+					</Text>
+				) : null}
 				{strong ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
 						{t('result.strong', { value: strong })}
@@ -210,6 +254,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 								weights,
 								sessionSource: 'receive',
 								sessionStartedAtMs: wallTimeMs(),
+								koch,
 							})
 						})
 					}}
@@ -219,7 +264,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 					variant="secondary"
 					onPress={() => {
 						runAfterAd('result_mode_switch', () => {
-							navigation.navigate('Receive')
+							navigation.navigate(koch ? 'Koch' : 'Receive')
 						})
 					}}
 				/>

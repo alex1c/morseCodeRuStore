@@ -22,6 +22,11 @@ export type UserPreferences = {
 	 * Domain: createTimingModel({ characterWpm, farnsworthMultiplier }).
 	 */
 	farnsworthMultiplier: number
+	/**
+	 * Optional overall PARIS speed. Missing values keep the legacy
+	 * farnsworthMultiplier timing until the user saves a new speed.
+	 */
+	effectiveWpm?: number
 	soundEnabled: boolean
 	vibrationEnabled: boolean
 	themePreference: ThemePreference
