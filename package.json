@@ -48,6 +48,7 @@
     "doctor": "npx expo-doctor",
     "validate:screenshots": "node scripts/validate-screenshots.cjs",
     "prepare:icons": "node scripts/prepare-release-icons.cjs",
+    "validate:play-listing": "python scripts/google-play/validate_listing_metadata.py",
     "validate:release": "node scripts/validate-release-config.cjs",
     "validate:release:production": "node scripts/validate-release-config.cjs --strict-production",
     "validate:release:production:rustore": "node scripts/validate-release-config.cjs --strict-production --store=rustore",

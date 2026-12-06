@@ -1,0 +1,116 @@
+{
+	"meta": {
+		"version": "1.1.0",
+		"phase": "G3.1.1",
+		"status": "scenario-only",
+		"slots": [
+			"01-home",
+			"02-lesson",
+			"03-koch",
+			"04-receive",
+			"05-transmit",
+			"06-translator",
+			"07-daily",
+			"08-progress"
+		],
+		"locales": ["en", "ru", "de", "es", "fr", "pt-BR", "it", "pl", "tr", "id"]
+	},
+	"captions": {
+		"01-home": {
+			"en": "Start learning Morse",
+			"ru": "Начните учить Морзе",
+			"de": "Morse lernen starten",
+			"es": "Empieza a aprender Morse",
+			"fr": "Commencez à apprendre le Morse",
+			"pt-BR": "Comece a aprender Morse",
+			"it": "Inizia a imparare il Morse",
+			"pl": "Zacznij naukę Morse’a",
+			"tr": "Mors öğrenmeye başlayın",
+			"id": "Mulai belajar Morse"
+		},
+		"02-lesson": {
+			"en": "Step-by-step lessons",
+			"ru": "Пошаговые уроки",
+			"de": "Schrittweise Lektionen",
+			"es": "Lecciones paso a paso",
+			"fr": "Leçons pas à pas",
+			"pt-BR": "Lições passo a passo",
+			"it": "Lezioni passo passo",
+			"pl": "Lekcje krok po kroku",
+			"tr": "Adım adım dersler",
+			"id": "Pelajaran bertahap"
+		},
+		"03-koch": {
+			"en": "Koch method at full speed",
+			"ru": "Метод Коха на полной скорости",
+			"de": "Koch-Methode in vollem Tempo",
+			"es": "Método Koch a velocidad real",
+			"fr": "Méthode Koch à pleine vitesse",
+			"pt-BR": "Método Koch na velocidade real",
+			"it": "Metodo Koch a velocità piena",
+			"pl": "Metoda Kocha w pełnym tempie",
+			"tr": "Tam hızda Koch yöntemi",
+			"id": "Metode Koch pada kecepatan penuh"
+		},
+		"04-receive": {
+			"en": "Copy by ear with Farnsworth",
+			"ru": "Приём на слух и Фарнсворт",
+			"de": "Hören mit Farnsworth-Pausen",
+			"es": "Copia de oído y Farnsworth",
+			"fr": "Copie à l’oreille et Farnsworth",
+			"pt-BR": "Cópia de ouvido e Farnsworth",
+			"it": "Copia a orecchio e Farnsworth",
+			"pl": "Odbiór na słuch i Farnsworth",
+			"tr": "Kulaktan alma ve Farnsworth",
+			"id": "Salin dari telinga dan Farnsworth"
+		},
+		"05-transmit": {
+			"en": "Send with the on-screen key",
+			"ru": "Передача экранным ключом",
+			"de": "Geben mit der Bildschirmtaste",
+			"es": "Envía con la llave en pantalla",
+			"fr": "Émettez avec la clé à l’écran",
+			"pt-BR": "Envie com a chave na tela",
+			"it": "Invia con il tasto sullo schermo",
+			"pl": "Nadawaj kluczem na ekranie",
+			"tr": "Ekrandaki anahtarla gönderin",
+			"id": "Kirim dengan kunci di layar"
+		},
+		"06-translator": {
+			"en": "Text and Morse translator",
+			"ru": "Переводчик текста и Морзе",
+			"de": "Text- und Morse-Übersetzer",
+			"es": "Traductor de texto y Morse",
+			"fr": "Traducteur texte et Morse",
+			"pt-BR": "Tradutor de texto e Morse",
+			"it": "Traduttore testo e Morse",
+			"pl": "Tłumacz tekstu i Morse’a",
+			"tr": "Metin ve Mors çevirmeni",
+			"id": "Penerjemah teks dan Morse"
+		},
+		"07-daily": {
+			"en": "Daily practice habit",
+			"ru": "Тренировка дня",
+			"de": "Tägliche Übung",
+			"es": "Práctica diaria",
+			"fr": "Pratique quotidienne",
+			"pt-BR": "Prática diária",
+			"it": "Pratica quotidiana",
+			"pl": "Codzienna praktyka",
+			"tr": "Günlük pratik",
+			"id": "Latihan harian"
+		},
+		"08-progress": {
+			"en": "See your copying progress",
+			"ru": "Следите за прогрессом",
+			"de": "Fortschritt im Blick",
+			"es": "Sigue tu progreso",
+			"fr": "Suivez vos progrès",
+			"pt-BR": "Acompanhe seu progresso",
+			"it": "Segui i tuoi progressi",
+			"pl": "Śledź swoje postępy",
+			"tr": "İlerlemenizi görün",
+			"id": "Lihat kemajuan Anda"
+		}
+	}
+}

@@ -1,0 +1,75 @@
+{
+  "overall_ok": true,
+  "limits": {
+    "title": 30,
+    "short": 80,
+    "full": 4000
+  },
+  "locales_expected": [
+    "en",
+    "ru",
+    "de",
+    "es",
+    "fr",
+    "pt-BR",
+    "it",
+    "pl",
+    "tr",
+    "id"
+  ],
+  "character_counts": {
+    "en": {
+      "title": 28,
+      "short": 67,
+      "full": 952
+    },
+    "ru": {
+      "title": 25,
+      "short": 69,
+      "full": 907
+    },
+    "de": {
+      "title": 28,
+      "short": 69,
+      "full": 1090
+    },
+    "es": {
+      "title": 24,
+      "short": 73,
+      "full": 982
+    },
+    "fr": {
+      "title": 28,
+      "short": 71,
+      "full": 1061
+    },
+    "pt-BR": {
+      "title": 24,
+      "short": 71,
+      "full": 959
+    },
+    "it": {
+      "title": 26,
+      "short": 77,
+      "full": 995
+    },
+    "pl": {
+      "title": 21,
+      "short": 75,
+      "full": 916
+    },
+    "tr": {
+      "title": 19,
+      "short": 73,
+      "full": 915
+    },
+    "id": {
+      "title": 22,
+      "short": 79,
+      "full": 961
+    }
+  },
+  "issues": [],
+  "source": "https://support.google.com/googleplay/android-developer/answer/9859152",
+  "verified_on": "2026-12-06"
+}
