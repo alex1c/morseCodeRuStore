@@ -22,18 +22,20 @@ function firstLessonIdForCourse (courseId: CourseId): string {
 export async function chooseCurrentCourse (
 	courseId: CourseId,
 ): Promise<LearningProgress> {
-	const current = await getLearningProgress()
+	const current = reconcileUnlockedLessons(await getLearningProgress())
 	const currentLessonId = current.unlockedLessonIds.find((id) =>
 		id.startsWith(courseId === 'ru-main' ? 'ru-' : 'latin-'),
 	) ?? firstLessonIdForCourse(courseId)
 	return updateLearningProgress({
 		currentCourseId: courseId,
 		currentLessonId,
+		unlockedLessonIds: current.unlockedLessonIds,
 	})
 }
 
 /**
- * Keep every stored lesson id and unlock the lesson that now follows
+ * Keep both course entry lessons open, preserve every stored lesson id,
+ * and unlock the lesson that now follows
  * each completed lesson. Inserted lessons become reachable without
  * dropping previously unlocked ids such as the digit lessons.
  */
@@ -44,6 +46,11 @@ export function reconcileUnlockedLessons (
 	const completed = new Set(progress.completedLessonIds)
 
 	for (const course of COURSES) {
+		// Entry lessons have no prerequisite, including for legacy one-course data.
+		const firstLesson = course.lessons[0]
+		if (firstLesson) {
+			unlocked.add(firstLesson.id)
+		}
 		for (let index = 0; index < course.lessons.length; index += 1) {
 			const lesson = course.lessons[index]
 			if (!completed.has(lesson.id)) {

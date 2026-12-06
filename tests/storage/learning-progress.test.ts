@@ -9,6 +9,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
 	chooseCurrentCourse,
+	ensureCourseDefaults,
 	saveLessonResultAndProgress,
 } from '@/src/features/learning/progress'
 
@@ -56,6 +57,50 @@ describe('learning progress persistence', () => {
 		const progress = await getLearningProgress()
 		expect(progress.currentCourseId).toBe('latin-main')
 		expect(progress.currentLessonId).toBe('latin-lesson-1')
+	})
+
+	test.each(['ru-main', 'latin-main'] as const)(
+		'legacy %s-only progress keeps both first lessons accessible on switching',
+		async (courseId) => {
+			const prefix = courseId === 'ru-main' ? 'ru' : 'latin'
+			const old = {
+				...await getLearningProgress(),
+				currentCourseId: courseId,
+				currentLessonId: `${prefix}-lesson-2`,
+				unlockedLessonIds: [`${prefix}-lesson-1`, `${prefix}-lesson-2`],
+				completedLessonIds: [`${prefix}-lesson-1`],
+				bestLessonScorePercentById: { [`${prefix}-lesson-1`]: 30 },
+				knownSymbolIds: [prefix === 'ru' ? 'ru-a' : 'latin-e'],
+				lastSessionDate: '2026-12-05',
+			}
+			await saveLearningProgress(old)
+			resetStorageMigrationFlagForTests()
+			const loaded = await ensureCourseDefaults('BOTH')
+			expect(loaded.unlockedLessonIds).toEqual(expect.arrayContaining([
+				'ru-lesson-1', 'latin-lesson-1', `${prefix}-lesson-2`,
+			]))
+			expect(loaded.currentLessonId).toBe(old.currentLessonId)
+			for (const target of ['latin-main', 'ru-main', 'latin-main'] as const) {
+				const selected = await chooseCurrentCourse(target)
+				expect(selected.unlockedLessonIds).toEqual(loaded.unlockedLessonIds)
+				expect(selected.completedLessonIds).toEqual(old.completedLessonIds)
+				expect(selected.bestLessonScorePercentById).toEqual(old.bestLessonScorePercentById)
+				expect(selected.knownSymbolIds).toEqual(old.knownSymbolIds)
+				expect(selected.lastSessionDate).toBe(old.lastSessionDate)
+			}
+			const other = prefix === 'ru' ? 'latin' : 'ru'
+			expect(loaded.unlockedLessonIds).not.toContain(`${other}-lesson-2`)
+			expect(loaded.unlockedLessonIds).not.toContain(`${prefix}-lesson-3`)
+		},
+	)
+
+	test('direct switch on legacy data persists the first lesson unlock', async () => {
+		const before = await getLearningProgress()
+		const selected = await chooseCurrentCourse('latin-main')
+		expect(selected.unlockedLessonIds).toContain('latin-lesson-1')
+		expect(selected.unlockedLessonIds).toContain('ru-lesson-1')
+		expect(selected.completedLessonIds).toEqual(before.completedLessonIds)
+		expect((await getLearningProgress()).unlockedLessonIds).toEqual(selected.unlockedLessonIds)
 	})
 
 	test('migration from phase 1 progress adds new fields', async () => {
