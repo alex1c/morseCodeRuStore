@@ -8,6 +8,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Line, Rect } from 'react-native-svg'
 
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 
 export type AccuracyChartPoint = {
 	/** Local YYYY-MM-DD */
@@ -24,7 +25,15 @@ type Props = {
 }
 
 /** Weekday short labels for 7-day charts (Mon-first local week). */
-const WEEKDAY_SHORT_RU = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
+const WEEKDAY_SHORT_KEYS = [
+	'weekday.monShort',
+	'weekday.tueShort',
+	'weekday.wedShort',
+	'weekday.thuShort',
+	'weekday.friShort',
+	'weekday.satShort',
+	'weekday.sunShort',
+] as const
 
 /**
  * Pick sparse indices for under-chart day labels.
@@ -48,14 +57,18 @@ export function pickSparseLabelIndices (length: number): number[] {
 }
 
 /** Format YYYY-MM-DD as weekday (7d) or DD.MM (longer ranges). */
-function formatDayLabel (dateKey: string, total: number): string {
+function formatDayLabel (
+	dateKey: string,
+	total: number,
+	weekdayLabel: (index: number) => string,
+): string {
 	if (total <= 7) {
 		// Prefer weekday for week view when date parses cleanly.
 		const parsed = parseLocalDateKey(dateKey)
 		if (parsed != null) {
 			// getDay(): 0=Sun … map to Mon-first index.
 			const monFirst = (parsed.getDay() + 6) % 7
-			return WEEKDAY_SHORT_RU[monFirst] ?? dateKey.slice(8)
+			return weekdayLabel(monFirst) || dateKey.slice(8)
 		}
 		return dateKey.slice(8)
 	}
@@ -80,6 +93,7 @@ export function AccuracyChart ({
 	height = 120,
 	accessibilitySummary,
 }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const width = Math.max(280, points.length * 10)
 	const padTop = 8
@@ -163,13 +177,17 @@ export function AccuracyChart ({
 							]}
 							numberOfLines={1}
 						>
-							{formatDayLabel(point.dateKey, points.length)}
+							{formatDayLabel(
+								point.dateKey,
+								points.length,
+								(index) => t(WEEKDAY_SHORT_KEYS[index] ?? 'weekday.monShort'),
+							)}
 						</Text>
 					)
 				})}
 			</View>
 			<Text style={[styles.hint, { color: colors.textTertiary }]}>
-				Пустые дни — без данных (не 0%)
+				{t('chart.emptyDays')}
 			</Text>
 		</View>
 	)

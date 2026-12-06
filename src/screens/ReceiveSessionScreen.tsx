@@ -25,7 +25,6 @@ import {
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import {
-	FARNSWORTH_HINT,
 	createSeededRandom,
 	computeStreakState,
 	generateQuestionOptions,
@@ -77,6 +76,7 @@ import {
 	saveReceiveSettings,
 } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { localizePlaybackError, useOptionalI18n } from '@/src/i18n'
 import { wallTimeMs } from '@/src/utils/clock'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ReceiveSession'>
@@ -86,9 +86,12 @@ function clamp (value: number, min: number, max: number): number {
 }
 
 /** Screen-reader friendly Morse description (avoid raw punctuation noise). */
-function describeMorseCode (code: MorseElement[]): string {
+function describeMorseCode (
+	code: MorseElement[],
+	t: (key: 'dot.word' | 'dash.word') => string,
+): string {
 	return code
-		.map((element) => (element === 'dot' ? 'точка' : 'тире'))
+		.map((element) => (element === 'dot' ? t('dot.word') : t('dash.word')))
 		.join(' ')
 }
 
@@ -138,6 +141,7 @@ function AlignmentDiff ({
 }
 
 export function ReceiveSessionScreen ({ navigation, route }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { setTrainingActive, setAudioActive } = useAds()
 	const [settings, setSettings] = useState<ReceiveSettings>(
@@ -190,7 +194,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 	const startError =
 		resolvedSession.blockedReason ??
 		(resolvedSession.questions.length === 0
-			? 'Не удалось собрать сессию. Измените настройки.'
+			? t('receive.buildFailed')
 			: null)
 
 	useEffect(() => {
@@ -265,13 +269,13 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 		if (!result.ok) {
 			applyMachine({
 				type: 'PLAY_FAILED',
-				error: result.error,
+				error: localizePlaybackError(result.error, t),
 				now: wallTimeMs(),
 			})
 			return
 		}
 		applyMachine({ type: 'PLAY_FINISHED', now: wallTimeMs() })
-	}, [applyMachine, clearAutoAdvance])
+	}, [applyMachine, clearAutoAdvance, t])
 
 	const appendInfiniteQuestionIfNeeded = useCallback(() => {
 		const prev = ctxRef.current
@@ -689,10 +693,10 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 				}
 				return
 			}
-			Alert.alert('Завершить тренировку?', undefined, [
-				{ text: 'Продолжить', style: 'cancel' },
+			Alert.alert(t('receive.finishTitle'), undefined, [
+				{ text: t('common.continue'), style: 'cancel' },
 				{
-					text: 'Завершить',
+					text: t('lesson.finish'),
 					style: 'destructive',
 					onPress: () => {
 						applyMachine({ type: 'CANCEL' })
@@ -721,14 +725,14 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 
 	const statusLabel =
 		ctx.state === 'playing' || ctx.state === 'replaying'
-			? 'Слушай'
+			? t('receive.listen')
 			: ctx.state === 'awaitingAnswer'
-				? 'Что прозвучало?'
+				? t('receive.heard')
 				: ctx.state === 'feedbackCorrect'
-					? 'Правильно'
+					? t('receive.correct')
 					: ctx.state === 'feedbackWrong'
-						? 'Ошибка'
-						: 'Готовим сигнал…'
+						? t('receive.error')
+						: t('receive.preparing')
 
 	const liveUpdate = async (patch: Partial<ReceiveSettings>) => {
 		if (controlsLocked) {
@@ -746,7 +750,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 					{startError}
 				</Text>
 				<AppButton
-					label="Назад к настройкам"
+					label={t('receive.backSettings')}
 					onPress={() => navigation.goBack()}
 				/>
 			</Screen>
@@ -774,11 +778,11 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 						style={[styles.hint, { color: colors.textSecondary }]}
 						accessibilityLabel={
 							activeElement >= 0
-								? `Элемент сигнала ${activeElement + 1}`
-								: 'Идёт воспроизведение'
+								? t('receive.element', { index: activeElement + 1 })
+								: t('receive.playingA11y')
 						}
 					>
-						{activeElement >= 0 ? '●' : '○'} сигнал
+						{activeElement >= 0 ? '●' : '○'} {t('receive.signal')}
 					</Text>
 				) : null}
 				{playing && multiChar && question ? (
@@ -810,7 +814,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 					</Text>
 				) : null}
 				<AppButton
-					label={playing ? 'Играет…' : '▶ Прослушать / ещё раз'}
+					label={playing ? t('common.playing') : t('receive.replayButton')}
 					disabled={
 						playing ||
 						(!canReplay(ctx) && ctx.state !== 'awaitingAnswer')
@@ -825,7 +829,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 							canReplay(ctxRef.current),
 						)
 					}}
-					accessibilityLabel="Прослушать или повторить сигнал Морзе"
+					accessibilityLabel={t('receive.replayA11y')}
 				/>
 			</SurfaceCard>
 
@@ -858,7 +862,10 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 										characterTotal: 1,
 									})
 								}}
-								accessibilityLabel={`Вариант ответа ${symbol.character}${selected ? ', выбран' : ''}`}
+								accessibilityLabel={t('receive.answerChoice', {
+									symbol: symbol.character,
+									selected: selected ? t('receive.selected') : '',
+								})}
 								style={styles.option}
 							/>
 						)
@@ -878,12 +885,12 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 						placeholder={
 							multiChar
 								? settings.contentKind === 'phrase'
-									? 'Текст'
+									? t('receive.text')
 									: settings.contentKind === 'digits'
-										? 'Цифры'
-										: 'Ответ'
+										? t('group.digits')
+										: t('receive.answer')
 								: settings.alphabet === 'RU'
-									? 'Буква'
+									? t('receive.letter')
 									: 'Letter'
 						}
 						placeholderTextColor={colors.textTertiary}
@@ -896,10 +903,10 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 							},
 						]}
 						onSubmitEditing={submitKeyboard}
-						accessibilityLabel="Поле ввода услышанного ответа"
+						accessibilityLabel={t('receive.inputA11y')}
 					/>
 					<AppButton
-						label="Ответить"
+						label={t('transmit.submit')}
 						disabled={!canAnswer(ctx)}
 						onPress={submitKeyboard}
 					/>
@@ -910,7 +917,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 				<SurfaceCard style={styles.keyboardCard}>
 					{!paperRevealed ? (
 						<AppButton
-							label="Показать ответ"
+							label={t('receive.reveal')}
 							disabled={!canAnswer(ctx)}
 							onPress={() => setPaperRevealed(true)}
 						/>
@@ -918,21 +925,25 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 						<>
 							<Text
 								style={[styles.status, { color: colors.textPrimary }]}
-								accessibilityLabel={`Ответ ${question?.text ?? expected?.character ?? '?'}`}
+								accessibilityLabel={t('receive.answerValue', {
+									value: question?.text ?? expected?.character ?? '?',
+								})}
 							>
 								{question?.text ?? expected?.character ?? '?'}
 							</Text>
 							{!multiChar && expected ? (
 								<Text
 									style={[styles.hint, { color: colors.textSecondary }]}
-									accessibilityLabel={`Код Морзе: ${describeMorseCode(expected.code)}`}
+									accessibilityLabel={t('receive.code', {
+										code: describeMorseCode(expected.code, t),
+									})}
 								>
 									{sequenceToPattern(expected.code)}
 								</Text>
 							) : null}
 							<View style={styles.row}>
 								<AppButton
-									label="Всё правильно"
+									label={t('receive.allCorrect')}
 									style={styles.flex}
 									onPress={() => {
 										void submitAnswer({
@@ -949,7 +960,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 									}}
 								/>
 								<AppButton
-									label="Есть ошибки"
+									label={t('receive.hasErrors')}
 									variant="secondary"
 									style={styles.flex}
 									onPress={() => {
@@ -973,11 +984,11 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 			{ctx.state === 'feedbackWrong' && question ? (
 				<SurfaceCard style={styles.feedbackCard}>
 					<Text style={[styles.status, { color: colors.textPrimary }]}>
-						Правильный ответ: {question.text}
+						{t('receive.correctAnswer', { value: question.text })}
 					</Text>
 					{lastAnswer?.answeredText ? (
 						<Text style={[styles.hint, { color: colors.textSecondary }]}>
-							Ваш ответ: {lastAnswer.answeredText}
+							{t('receive.yourAnswer', { value: lastAnswer.answeredText })}
 						</Text>
 					) : null}
 					{lastAnswer?.alignment ? (
@@ -988,14 +999,16 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 					) : !multiChar && expected ? (
 						<Text
 							style={[styles.hint, { color: colors.textSecondary }]}
-							accessibilityLabel={`Код Морзе: ${describeMorseCode(expected.code)}`}
+							accessibilityLabel={t('receive.code', {
+								code: describeMorseCode(expected.code, t),
+							})}
 						>
 							{sequenceToPattern(expected.code)}
 						</Text>
 					) : null}
 					<View style={styles.row}>
 						<AppButton
-							label="Прослушать ещё раз"
+							label={t('lesson.listenAgain')}
 							variant="secondary"
 							style={styles.flex}
 							onPress={() => {
@@ -1004,7 +1017,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 						/>
 						{multiChar ? (
 							<AppButton
-								label="Разобрать по буквам"
+								label={t('receive.splitLetters')}
 								variant="secondary"
 								style={styles.flex}
 								onPress={playBreakdown}
@@ -1012,7 +1025,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 						) : null}
 					</View>
 					<AppButton
-						label="Дальше"
+						label={t('common.nextQuestion')}
 						onPress={advanceToNextQuestion}
 					/>
 				</SurfaceCard>
@@ -1025,7 +1038,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 					</Text>
 					{multiChar ? (
 						<AppButton
-							label="Разобрать сигнал"
+							label={t('receive.splitSignal')}
 							variant="secondary"
 							onPress={playBreakdown}
 						/>
@@ -1035,8 +1048,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 
 			<SurfaceCard style={styles.liveControls}>
 				<Text style={[styles.hint, { color: colors.textSecondary }]}>
-					Живые настройки (между вопросами). Точки и тире остаются на
-					той же скорости, увеличиваются только паузы между символами.
+					{t('receive.liveSettings')}
 				</Text>
 				<View style={styles.row}>
 					<AppButton
@@ -1044,7 +1056,9 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 						variant="secondary"
 						disabled={controlsLocked}
 						style={styles.flex}
-						accessibilityLabel={`Скорость ${settings.characterWpm} WPM, уменьшить`}
+						accessibilityLabel={t('receive.wpmDown', {
+							wpm: settings.characterWpm,
+						})}
 						onPress={() => {
 							void liveUpdate({
 								characterWpm: clamp(
@@ -1060,7 +1074,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 						variant="secondary"
 						disabled={controlsLocked}
 						style={styles.flex}
-						accessibilityLabel="Увеличить скорость WPM"
+						accessibilityLabel={t('receive.wpmUp')}
 						onPress={() => {
 							void liveUpdate({
 								characterWpm: clamp(
@@ -1073,13 +1087,13 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 					/>
 				</View>
 				<Text style={[styles.hint, { color: colors.textTertiary }]}>
-					{FARNSWORTH_HINT}
+					{t('settings.farnsworthHint')}
 				</Text>
 				<View style={styles.wrap}>
 					{RECEIVE_SPACING_OPTIONS.map((value) => (
 						<AppButton
 							key={value}
-							label={value === 1 ? 'паузы ×1' : `×${value}`}
+							label={value === 1 ? t('receive.gapsChip') : `×${value}`}
 							variant={
 								settings.farnsworthMultiplier === value
 									? 'primary'
@@ -1087,7 +1101,12 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 							}
 							disabled={controlsLocked}
 							style={styles.chip}
-							accessibilityLabel={`Интервалы ${value === 1 ? 'обычные' : `${value} раз`}, ${settings.farnsworthMultiplier === value ? 'выбрано' : 'не выбрано'}`}
+							accessibilityLabel={t('receive.gapA11y', {
+								value: value === 1 ? t('receive.usualGaps') : t('receive.gapsTimes', { value }),
+								state: settings.farnsworthMultiplier === value
+									? t('receive.selectedState')
+									: t('receive.unselectedState'),
+							})}
 							onPress={() => {
 								void liveUpdate({ farnsworthMultiplier: value })
 							}}
@@ -1096,11 +1115,13 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 				</View>
 				<View style={styles.row}>
 					<AppButton
-						label={`${settings.toneFrequencyHz} Гц −`}
+						label={t('receive.toneChip', { hz: settings.toneFrequencyHz })}
 						variant="secondary"
 						disabled={controlsLocked}
 						style={styles.flex}
-						accessibilityLabel={`Тон ${settings.toneFrequencyHz} герц, уменьшить`}
+						accessibilityLabel={t('receive.toneDown', {
+							hz: settings.toneFrequencyHz,
+						})}
 						onPress={() => {
 							void liveUpdate({
 								toneFrequencyHz: clamp(
@@ -1116,7 +1137,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 						variant="secondary"
 						disabled={controlsLocked}
 						style={styles.flex}
-						accessibilityLabel="Увеличить частоту тона"
+						accessibilityLabel={t('settings.toneUp')}
 						onPress={() => {
 							void liveUpdate({
 								toneFrequencyHz: clamp(
@@ -1131,7 +1152,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 				{settings.sessionLength === 'infinite' &&
 				settings.contentKind === 'symbol' ? (
 					<AppButton
-						label="Завершить сессию"
+						label={t('receive.finishSession')}
 						variant="secondary"
 						onPress={() => applyMachine({ type: 'FINISH' })}
 					/>

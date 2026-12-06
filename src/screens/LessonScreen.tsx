@@ -46,6 +46,7 @@ import {
 	recordSymbolAttempt,
 } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { localizedLessonTitle, useOptionalI18n } from '@/src/i18n'
 import type { LessonResumeStage } from '@/src/types'
 import { wallTimeMs } from '@/src/utils/clock'
 
@@ -54,6 +55,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Lesson'>
 type Stage = LessonResumeStage
 
 export function LessonScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { setTrainingActive, setAudioActive } = useAds()
 	const [loading, setLoading] = useState(true)
@@ -386,7 +388,7 @@ export function LessonScreen ({ navigation }: Props) {
 		return (
 			<Screen>
 				<Text style={{ color: colors.textSecondary }}>
-					Загрузка урока...
+					{t('common.loadingLesson')}
 				</Text>
 			</Screen>
 		)
@@ -397,25 +399,25 @@ export function LessonScreen ({ navigation }: Props) {
 		return (
 			<Screen>
 				<Text style={[styles.stage, { color: colors.accent }]}>
-					С чего начать
+					{t('lesson.startHere')}
 				</Text>
 				<Text style={[styles.title, { color: colors.textPrimary }]}>
-					Точка и тире
+					{t('lesson.dotDash')}
 				</Text>
 				<SurfaceCard style={styles.quizCard}>
 					<Text style={[styles.body, { color: colors.textPrimary }]}>
-						Морзе состоит из коротких и длинных сигналов.
+						{t('lesson.introBody')}
 					</Text>
 					<Text style={[styles.body, { color: colors.textSecondary }]}>
-						Точка — короткий звук. Тире — звук примерно в три раза длиннее.
+						{t('lesson.introRhythm')}
 					</Text>
 					<Text style={[styles.body, { color: colors.textSecondary }]}>
-						Сначала послушай оба сигнала, затем познакомимся с первыми буквами.
+						{t('lesson.introNext')}
 					</Text>
 				</SurfaceCard>
 				<View style={styles.row}>
 					<AppButton
-						label={busy ? 'Играет…' : 'Прослушать точку'}
+						label={busy ? t('common.playing') : t('lesson.listenDot')}
 						onPress={async () => {
 							if (busy) {
 								return
@@ -431,7 +433,7 @@ export function LessonScreen ({ navigation }: Props) {
 						style={styles.flex}
 					/>
 					<AppButton
-						label={busy ? 'Играет…' : 'Прослушать тире'}
+						label={busy ? t('common.playing') : t('lesson.listenDash')}
 						variant="secondary"
 						onPress={async () => {
 							if (busy) {
@@ -449,7 +451,7 @@ export function LessonScreen ({ navigation }: Props) {
 					/>
 				</View>
 				<AppButton
-					label="К первым буквам"
+					label={t('lesson.firstLetters')}
 					onPress={() => {
 						setStage('intro')
 						trackAnalyticsEvent(
@@ -480,15 +482,21 @@ export function LessonScreen ({ navigation }: Props) {
 		return (
 			<Screen>
 				<Text style={[styles.stage, { color: colors.accent }]}>
-					Знакомство
+					{t('lesson.introStage')}
 				</Text>
 				<Text style={[styles.title, { color: colors.textPrimary }]}>
-					{lesson.title}
+					{localizedLessonTitle(lesson, locale)}
 				</Text>
 				<Text style={[styles.body, { color: colors.textSecondary }]}>
 					{starter
-						? `Первая буква ${introIndex + 1} из ${lesson.newSymbolIds.length}. Послушай образец и запомни ритм.`
-						: `Новый символ ${introIndex + 1} из ${lesson.newSymbolIds.length}`}
+						? t('lesson.firstLetter', {
+							index: introIndex + 1,
+							total: lesson.newSymbolIds.length,
+						})
+						: t('lesson.newSymbol', {
+							index: introIndex + 1,
+							total: lesson.newSymbolIds.length,
+						})}
 				</Text>
 				{symbol ? (
 					<VisualMnemonicCard
@@ -498,7 +506,7 @@ export function LessonScreen ({ navigation }: Props) {
 				) : null}
 				<View style={styles.row}>
 					<AppButton
-						label={busy ? 'Играет…' : 'Прослушать'}
+						label={busy ? t('common.playing') : t('common.play')}
 						onPress={async () => {
 							if (busy || !symbol) {
 								return
@@ -512,10 +520,10 @@ export function LessonScreen ({ navigation }: Props) {
 						}}
 						disabled={busy || !symbol}
 						style={styles.flex}
-						accessibilityLabel="Прослушать символ"
+						accessibilityLabel={t('lesson.listenSymbol')}
 					/>
 					<AppButton
-						label="Дальше"
+						label={t('common.nextQuestion')}
 						variant="secondary"
 						onPress={() => {
 							if (introIndex + 1 < lesson.newSymbolIds.length) {
@@ -571,22 +579,25 @@ export function LessonScreen ({ navigation }: Props) {
 		<Screen>
 			<Text style={[styles.stage, { color: colors.accent }]}>
 				{starter
-					? 'Тренировка'
+					? t('nav.training')
 					: question?.stage === 'recognition'
-						? 'Узнай символ'
+						? t('lesson.identify')
 						: question?.stage === 'review'
-							? 'Закрепление'
-							: 'Мини-проверка'}
+							? t('lesson.consolidate')
+							: t('lesson.check')}
 			</Text>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Вопрос {questionIndex + 1} / {session.questions.length}
+				{t('lesson.questionOf', {
+					index: questionIndex + 1,
+					total: session.questions.length,
+				})}
 			</Text>
 			<SurfaceCard style={styles.quizCard}>
 				<Text style={[styles.body, { color: colors.textSecondary }]}>
-					Сначала послушай сигнал, затем выбери символ.
+					{t('lesson.chooseAfterListen')}
 				</Text>
 				<AppButton
-					label={busy ? 'Играет…' : '▶ Прослушать сигнал'}
+					label={busy ? t('common.playing') : t('lesson.playButton')}
 					onPress={async () => {
 						if (!question || busy) {
 							return
@@ -599,7 +610,7 @@ export function LessonScreen ({ navigation }: Props) {
 						}
 					}}
 					disabled={busy}
-					accessibilityLabel="Прослушать сигнал вопроса"
+					accessibilityLabel={t('lesson.listenQuestion')}
 				/>
 			</SurfaceCard>
 
@@ -620,7 +631,9 @@ export function LessonScreen ({ navigation }: Props) {
 								void submitAnswer(optionId)
 							}}
 							disabled={feedback != null}
-							accessibilityLabel={`Вариант ответа ${symbol.character}`}
+							accessibilityLabel={t('lesson.answer', {
+								symbol: symbol.character,
+							})}
 							style={styles.option}
 						/>
 					)
@@ -630,11 +643,37 @@ export function LessonScreen ({ navigation }: Props) {
 			{feedback && expected && answerCopy ? (
 				<SurfaceCard>
 					<Text style={[styles.body, { color: colors.textPrimary }]}>
-						{answerCopy.title}
+						{feedback.isCorrect
+							? starter
+								? t('lesson.starterCorrect', {
+									symbol: expected.character,
+								})
+								: t('lesson.correct')
+							: t('lesson.almost', { symbol: expected.character })}
 					</Text>
 					{answerCopy.detail ? (
 						<Text style={[styles.body, { color: colors.textSecondary }]}>
-							{answerCopy.detail}
+							{feedback.isCorrect
+								? t('lesson.rhythm', {
+									rhythm: expected
+										? expected.code
+											.map((el) =>
+												el === 'dot' ? t('dot.word') : t('dash.word'),
+											)
+											.join(' ')
+										: '',
+								})
+								: answerCopy.detail?.startsWith('Слушай ритм')
+									? t('lesson.listenRhythm', {
+										rhythm: expected
+											? expected.code
+												.map((el) =>
+													el === 'dot' ? t('dot.word') : t('dash.word'),
+												)
+												.join(' ')
+											: '',
+									})
+									: t('lesson.listenCompare')}
 						</Text>
 					) : null}
 					{!feedback.isCorrect ? (
@@ -642,7 +681,7 @@ export function LessonScreen ({ navigation }: Props) {
 					) : null}
 					<View style={styles.row}>
 						<AppButton
-							label="Прослушать ещё раз"
+							label={t('lesson.listenAgain')}
 							variant="secondary"
 							onPress={() => {
 								void runSymbolPlayback(expected.id)
@@ -650,7 +689,7 @@ export function LessonScreen ({ navigation }: Props) {
 							style={styles.flex}
 						/>
 						<AppButton
-							label="Следующий вопрос"
+							label={t('lesson.nextQuestion')}
 							onPress={() => {
 								void goNextQuestion()
 							}}

@@ -46,8 +46,12 @@ import {
 	saveTransmitSettings,
 	updateUserPreferences,
 } from '@/src/storage'
-import { FARNSWORTH_HINT } from '@/src/domain'
 import { spacing, touchTarget, typography, useTheme } from '@/src/theme'
+import {
+	LOCALE_PREFERENCES,
+	localizeBackupError,
+	useOptionalI18n,
+} from '@/src/i18n'
 import type {
 	SelectedAlphabet,
 	ThemePreference,
@@ -56,23 +60,8 @@ import type {
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>
 
-const ALPHABET_OPTIONS: {
-	value: SelectedAlphabet
-	label: string
-}[] = [
-	{ value: 'RU', label: 'Русская' },
-	{ value: 'LATIN', label: 'Международная' },
-	{ value: 'BOTH', label: 'Обе' },
-]
-
-const THEME_OPTIONS: {
-	value: ThemePreference
-	label: string
-}[] = [
-	{ value: 'system', label: 'Системная' },
-	{ value: 'light', label: 'Светлая' },
-	{ value: 'dark', label: 'Тёмная' },
-]
+const ALPHABET_VALUES: SelectedAlphabet[] = ['RU', 'LATIN', 'BOTH']
+const THEME_VALUES: ThemePreference[] = ['system', 'light', 'dark']
 
 const WPM_MIN = 5
 const WPM_MAX = 40
@@ -87,6 +76,7 @@ function clamp (value: number, min: number, max: number): number {
 }
 
 export function SettingsScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { refreshPreferences } = useAppBootstrap()
 	const [prefs, setPrefs] = useState<UserPreferences | null>(null)
@@ -165,11 +155,11 @@ export function SettingsScreen ({ navigation }: Props) {
 		try {
 			const result = await exportBackupToShare()
 			if (!result.ok) {
-				setStatusMessage(result.error)
+				setStatusMessage(localizeBackupError(result.error, t))
 			} else {
 				// Success only — never send filename/path.
 				trackAnalyticsEvent(ANALYTICS_EVENTS.BACKUP_EXPORT_SUCCESS)
-				setStatusMessage('Резервная копия готова к сохранению.')
+				setStatusMessage(t('settings.backupReady'))
 			}
 		} finally {
 			setBusy(false)
@@ -178,12 +168,12 @@ export function SettingsScreen ({ navigation }: Props) {
 
 	const handleRestore = () => {
 		Alert.alert(
-			'Восстановить данные?',
-			'Текущий прогресс будет заменён данными из резервной копии.',
+			t('settings.restoreTitle'),
+			t('settings.restoreBody'),
 			[
-				{ text: 'Отмена', style: 'cancel' },
+				{ text: t('common.cancel'), style: 'cancel' },
 				{
-					text: 'Восстановить',
+					text: t('settings.restore'),
 					style: 'destructive',
 					onPress: () => {
 						void (async () => {
@@ -200,12 +190,12 @@ export function SettingsScreen ({ navigation }: Props) {
 									)
 									await refreshPreferences()
 									await reload()
-									setStatusMessage('Данные восстановлены.')
+									setStatusMessage(t('settings.restored'))
 								} else if (!result.canceled) {
 									trackAnalyticsEvent(
 										ANALYTICS_EVENTS.BACKUP_RESTORE_FAILED,
 									)
-									setStatusMessage(result.error)
+									setStatusMessage(localizeBackupError(result.error, t))
 								}
 							} finally {
 								setBusy(false)
@@ -219,12 +209,12 @@ export function SettingsScreen ({ navigation }: Props) {
 
 	const handleReset = () => {
 		Alert.alert(
-			'Сбросить прогресс?',
-			'Будут удалены уроки, статистика, серии и история тренировок. Настройки приложения можно сохранить.',
+			t('settings.resetTitle'),
+			t('settings.resetBody'),
 			[
-				{ text: 'Отмена', style: 'cancel' },
+				{ text: t('common.cancel'), style: 'cancel' },
 				{
-					text: 'Сбросить только прогресс',
+					text: t('settings.resetConfirm'),
 					style: 'destructive',
 					onPress: () => {
 						void (async () => {
@@ -238,7 +228,7 @@ export function SettingsScreen ({ navigation }: Props) {
 								await refreshPreferences()
 								await reload()
 								setStatusMessage(
-									'Прогресс сброшен. Тема и настройки сигнала сохранены.',
+									t('settings.resetSaved'),
 								)
 							} finally {
 								setBusy(false)
@@ -254,10 +244,10 @@ export function SettingsScreen ({ navigation }: Props) {
 		return (
 			<Screen footer={<BannerAdSlot placement="settings" />} includeBottomSafeArea={false}>
 				<Text style={[styles.title, { color: colors.textPrimary }]}>
-					Настройки
+					{t('settings.title')}
 				</Text>
 				<Text style={[styles.body, { color: colors.textSecondary }]}>
-					Загрузка…
+					{t('common.loading')}
 				</Text>
 			</Screen>
 		)
@@ -266,45 +256,53 @@ export function SettingsScreen ({ navigation }: Props) {
 	return (
 		<Screen footer={<BannerAdSlot placement="settings" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Настройки
+				{t('settings.title')}
 			</Text>
 
 			{/* Learning */}
 			<Text style={[styles.section, { color: colors.textSecondary }]}>
-				Обучение
+				{t('settings.learning')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.rowLabel, { color: colors.textTertiary }]}>
-					Алфавит
+					{t('settings.alphabet')}
 				</Text>
 				<View style={styles.chipRow}>
-					{ALPHABET_OPTIONS.map((option) => {
-						const active = prefs.selectedAlphabet === option.value
+					{ALPHABET_VALUES.map((value) => {
+						const optionLabel =
+							value === 'RU'
+								? t('settings.alphabet.ru')
+								: value === 'LATIN'
+									? t('settings.alphabet.latin')
+									: t('settings.alphabet.both')
+						const active = prefs.selectedAlphabet === value
 						return (
 							<AppButton
-								key={option.value}
-								label={option.label}
+								key={value}
+								label={optionLabel}
 								variant={active ? 'primary' : 'secondary'}
 								onPress={() => {
 									void patchPrefs({
-										selectedAlphabet: option.value,
+										selectedAlphabet: value,
 										onboardingCompleted: true,
 									})
 								}}
 								style={styles.chip}
-								accessibilityLabel={`Алфавит: ${option.label}`}
+								accessibilityLabel={t('settings.alphabet.a11y', {
+									label: optionLabel,
+								})}
 							/>
 						)
 					})}
 				</View>
 				<AppButton
-					label="Открыть обучение"
+					label={t('settings.openLearning')}
 					variant="secondary"
 					onPress={() => navigation.navigate('Learning')}
 					style={styles.fullButton}
 				/>
 				<AppButton
-					label="Повторить введение"
+					label={t('settings.replayIntro')}
 					variant="ghost"
 					onPress={() => {
 						void (async () => {
@@ -321,17 +319,17 @@ export function SettingsScreen ({ navigation }: Props) {
 
 			{/* Signal */}
 			<Text style={[styles.section, { color: colors.textSecondary }]}>
-				Сигнал
+				{t('settings.signal')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.rowLabel, { color: colors.textTertiary }]}>
-					Скорость (WPM)
+					{t('settings.wpm')}
 				</Text>
 				<View style={styles.stepperRow}>
 					<AppButton
 						label="−"
 						variant="secondary"
-						accessibilityLabel="Уменьшить WPM"
+						accessibilityLabel={t('settings.wpmDown')}
 						onPress={() => {
 							void patchPrefs({
 								targetWpm: clamp(
@@ -352,7 +350,7 @@ export function SettingsScreen ({ navigation }: Props) {
 					<AppButton
 						label="+"
 						variant="secondary"
-						accessibilityLabel="Увеличить WPM"
+						accessibilityLabel={t('settings.wpmUp')}
 						onPress={() => {
 							void patchPrefs({
 								targetWpm: clamp(
@@ -373,10 +371,10 @@ export function SettingsScreen ({ navigation }: Props) {
 						{ color: colors.textTertiary },
 					]}
 				>
-					Интервалы (Farnsworth)
+					{t('settings.farnsworth')}
 				</Text>
 				<Text style={[styles.rowLabel, { color: colors.textSecondary }]}>
-					{FARNSWORTH_HINT}
+					{t('settings.farnsworthHint')}
 				</Text>
 				<View style={styles.chipRow}>
 					{FARNSWORTH_OPTIONS.map((value) => {
@@ -392,7 +390,7 @@ export function SettingsScreen ({ navigation }: Props) {
 									})
 								}}
 								style={styles.chip}
-								accessibilityLabel={`Интервалы ${value}`}
+								accessibilityLabel={t('settings.farnsworthA11y', { value })}
 							/>
 						)
 					})}
@@ -405,13 +403,13 @@ export function SettingsScreen ({ navigation }: Props) {
 						{ color: colors.textTertiary },
 					]}
 				>
-					Частота тона
+					{t('settings.tone')}
 				</Text>
 				<View style={styles.stepperRow}>
 					<AppButton
 						label="−"
 						variant="secondary"
-						accessibilityLabel="Уменьшить частоту тона"
+						accessibilityLabel={t('settings.toneDown')}
 						onPress={() => {
 							void patchPrefs({
 								toneFrequencyHz: clamp(
@@ -425,14 +423,16 @@ export function SettingsScreen ({ navigation }: Props) {
 					/>
 					<Text
 						style={[styles.stepperValue, { color: colors.textPrimary }]}
-						accessibilityLabel={`${prefs.toneFrequencyHz} герц`}
+						accessibilityLabel={t('settings.toneHzA11y', {
+							hz: prefs.toneFrequencyHz,
+						})}
 					>
-						{prefs.toneFrequencyHz} Гц
+						{t('settings.toneHz', { hz: prefs.toneFrequencyHz })}
 					</Text>
 					<AppButton
 						label="+"
 						variant="secondary"
-						accessibilityLabel="Увеличить частоту тона"
+						accessibilityLabel={t('settings.toneUp')}
 						onPress={() => {
 							void patchPrefs({
 								toneFrequencyHz: clamp(
@@ -447,26 +447,61 @@ export function SettingsScreen ({ navigation }: Props) {
 				</View>
 			</SurfaceCard>
 
+			{/* Language stays independent from the studied alphabet. */}
+			<Text style={[styles.section, { color: colors.textSecondary }]}>
+				{t('language.section')}
+			</Text>
+			<SurfaceCard style={styles.card}>
+				<Text style={[styles.rowLabel, { color: colors.textSecondary }]}>
+					{t('language.help')}
+				</Text>
+				<View style={styles.chipRow}>
+					{LOCALE_PREFERENCES.map((value) => {
+						const active = preference === value
+						return (
+							<AppButton
+								key={value}
+								label={nativeName(value)}
+								variant={active ? 'primary' : 'secondary'}
+								onPress={() => {
+									void setLocalePreference(value)
+								}}
+								style={styles.chip}
+								accessibilityLabel={nativeName(value)}
+							/>
+						)
+					})}
+				</View>
+			</SurfaceCard>
+
 			{/* Appearance */}
 			<Text style={[styles.section, { color: colors.textSecondary }]}>
-				Внешний вид
+				{t('settings.appearance')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<View style={styles.chipRow}>
-					{THEME_OPTIONS.map((option) => {
-						const active = prefs.themePreference === option.value
+					{THEME_VALUES.map((value) => {
+						const optionLabel =
+							value === 'system'
+								? t('settings.theme.system')
+								: value === 'light'
+									? t('settings.theme.light')
+									: t('settings.theme.dark')
+						const active = prefs.themePreference === value
 						return (
 							<AppButton
-								key={option.value}
-								label={option.label}
+								key={value}
+								label={optionLabel}
 								variant={active ? 'primary' : 'secondary'}
 								onPress={() => {
 									void patchPrefs({
-										themePreference: option.value,
+										themePreference: value,
 									})
 								}}
 								style={styles.chip}
-								accessibilityLabel={`Тема: ${option.label}`}
+								accessibilityLabel={t('settings.themeA11y', {
+									label: optionLabel,
+								})}
 							/>
 						)
 					})}
@@ -475,11 +510,11 @@ export function SettingsScreen ({ navigation }: Props) {
 
 			{/* Data */}
 			<Text style={[styles.section, { color: colors.textSecondary }]}>
-				Данные
+				{t('settings.data')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<AppButton
-					label={busy ? 'Подождите…' : 'Резервная копия'}
+					label={busy ? t('common.wait') : t('settings.backup')}
 					variant="secondary"
 					disabled={busy}
 					onPress={() => {
@@ -488,14 +523,14 @@ export function SettingsScreen ({ navigation }: Props) {
 					style={styles.fullButton}
 				/>
 				<AppButton
-					label="Восстановить"
+					label={t('settings.restore')}
 					variant="secondary"
 					disabled={busy}
 					onPress={handleRestore}
 					style={styles.fullButton}
 				/>
 				<AppButton
-					label="Сбросить прогресс"
+					label={t('settings.reset')}
 					variant="ghost"
 					disabled={busy}
 					onPress={handleReset}
@@ -513,33 +548,29 @@ export function SettingsScreen ({ navigation }: Props) {
 
 			{/* Privacy — honest local + Yandex Ads / AppMetrica wording */}
 			<Text style={[styles.section, { color: colors.textSecondary }]}>
-				Ваши данные
+				{t('settings.privacy')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
-					Учебный прогресс, статистика занятий и введённые вами тексты
-					в «{APP_DISPLAY_NAME}» хранятся локально на устройстве.
+					{t('settings.privacyLocal', { app: APP_DISPLAY_NAME })}
 				</Text>
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
-					Для показа рекламы и агрегированной технической/продуктовой
-					аналитики приложение использует сервисы Яндекса (рекламная
-					сеть и AppMetrica). Реклама может показываться и без
-					персонализации; отключение персонализации не отключает рекламу.
+					{t('settings.privacyAds')}
 				</Text>
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
-					• Аккаунт не требуется
+					{t('settings.privacyNoAccount')}
 				</Text>
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
-					• Резервная копия создаётся только по вашему действию
+					{t('settings.privacyBackup')}
 				</Text>
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
-					• Текст переводчика не сохраняется
+					{t('settings.privacyTranslator')}
 				</Text>
 				<AppButton
 					label={
 						adsConsent?.yandexUserConsent
-							? 'Персонализация рекламы: вкл'
-							: 'Персонализация рекламы: выкл'
+							? t('settings.personalizationOn')
+							: t('settings.personalizationOff')
 					}
 					variant="secondary"
 					onPress={() => {
@@ -551,41 +582,41 @@ export function SettingsScreen ({ navigation }: Props) {
 						})()
 					}}
 					style={styles.fullButton}
-					accessibilityLabel="Переключить персонализацию рекламы"
+					accessibilityLabel={t('settings.personalizationA11y')}
 				/>
 			</SurfaceCard>
 
 			{/* About */}
 			<Text style={[styles.section, { color: colors.textSecondary }]}>
-				О приложении
+				{t('settings.about')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.aboutTitle, { color: colors.textPrimary }]}>
 					{APP_DISPLAY_NAME}
 				</Text>
 				<Text style={[styles.aboutLine, { color: colors.textSecondary }]}>
-					Версия {APP_VERSION}
+					{t('settings.version', { version: APP_VERSION })}
 				</Text>
 				<Text style={[styles.aboutLine, { color: colors.textSecondary }]}>
 					{APP_DEVELOPER}
 				</Text>
 				<AppButton
-					label="Политика конфиденциальности"
+					label={t('settings.privacyPolicy')}
 					variant="secondary"
 					onPress={() => {
 						void Linking.openURL(PRIVACY_POLICY_URL)
 					}}
 					style={styles.fullButton}
-					accessibilityLabel="Открыть политику конфиденциальности"
+					accessibilityLabel={t('settings.privacyPolicyA11y')}
 				/>
 				<AppButton
-					label="Сайт разработчика"
+					label={t('settings.website')}
 					variant="ghost"
 					onPress={() => {
 						void Linking.openURL(DEVELOPER_WEBSITE_URL)
 					}}
 					style={styles.fullButton}
-					accessibilityLabel="Открыть сайт разработчика"
+					accessibilityLabel={t('settings.websiteA11y')}
 				/>
 			</SurfaceCard>
 		</Screen>

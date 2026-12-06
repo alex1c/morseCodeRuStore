@@ -76,15 +76,20 @@ export function translateMorseToText (
 }
 
 /** Accessibility label for Morse pattern: "точка тире". */
-export function describeMorsePattern (pattern: string): string {
+export function describeMorsePattern (
+	pattern: string,
+	words?: { dot: string; dash: string },
+): string {
+	const dot = words?.dot ?? 'точка'
+	const dash = words?.dash ?? 'тире'
 	return pattern
 		.split('')
 		.map((ch) => {
 			if (ch === '.') {
-				return 'точка'
+				return dot
 			}
 			if (ch === '-') {
-				return 'тире'
+				return dash
 			}
 			return ch
 		})

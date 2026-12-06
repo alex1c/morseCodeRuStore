@@ -32,6 +32,7 @@ import {
 	saveTransmitSettings,
 } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 import { wallTimeMs } from '@/src/utils/clock'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Transmit'>
@@ -41,6 +42,7 @@ function clamp (value: number, min: number, max: number): number {
 }
 
 export function TransmitScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
 	const [settings, setSettings] = useState<TransmitSettings>(
@@ -110,7 +112,7 @@ export function TransmitScreen ({ navigation }: Props) {
 
 	const start = async () => {
 		if (pool.length === 0) {
-			setError('Выберите хотя бы один символ для тренировки.')
+			setError(t('receive.needSymbol'))
 			return
 		}
 		setError(null)
@@ -125,21 +127,20 @@ export function TransmitScreen ({ navigation }: Props) {
 	return (
 		<Screen footer={<BannerAdSlot placement="transmit_setup" />} includeBottomSafeArea={false} contentStyle={styles.content}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Передача
+				{t('transmit.title')}
 			</Text>
 			<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-				Тренировка телеграфного ключа: удерживайте, чтобы передать
-				точки и тире.
+				{t('transmit.subtitle')}
 			</Text>
 
 			<Text style={[styles.label, { color: colors.textSecondary }]}>
-				Алфавит
+				{t('settings.alphabet')}
 			</Text>
 			<View style={styles.row}>
 				{(['RU', 'LATIN'] as const).map((value) => (
 					<AppButton
 						key={value}
-						label={value === 'RU' ? 'Русский' : 'Международная'}
+						label={value === 'RU' ? t('alphabet.russian') : t('settings.alphabet.latin')}
 						variant={settings.alphabet === value ? 'primary' : 'secondary'}
 						onPress={() => {
 							void persist({
@@ -154,15 +155,15 @@ export function TransmitScreen ({ navigation }: Props) {
 			</View>
 
 			<Text style={[styles.label, { color: colors.textSecondary }]}>
-				Набор символов
+				{t('receive.poolTitle')}
 			</Text>
 			<View style={styles.wrap}>
 				{(
 					[
-						['known', 'Изученные'],
-						['weak', 'Слабые'],
-						['all-available', 'Все доступные'],
-						['custom', 'Свой набор'],
+						['known', t('receive.known')],
+						['weak', t('receive.weak')],
+						['all-available', t('receive.all')],
+						['custom', t('receive.custom')],
 					] as [TransmitSymbolPreset, string][]
 				).map(([value, label]) => (
 					<AppButton
@@ -183,7 +184,7 @@ export function TransmitScreen ({ navigation }: Props) {
 				<SurfaceCard style={styles.pickerCard}>
 					<View style={styles.row}>
 						<AppButton
-							label="Изученные"
+							label={t('receive.known')}
 							variant="secondary"
 							style={styles.flex}
 							onPress={() => {
@@ -196,7 +197,7 @@ export function TransmitScreen ({ navigation }: Props) {
 							}}
 						/>
 						<AppButton
-							label="Очистить"
+							label={t('transmit.clear')}
 							variant="secondary"
 							style={styles.flex}
 							onPress={() => {
@@ -216,7 +217,7 @@ export function TransmitScreen ({ navigation }: Props) {
 									key={id}
 									accessibilityRole="button"
 									accessibilityState={{ selected }}
-									accessibilityLabel={`Символ ${symbol.character}${selected ? ', выбран' : ''}`}
+									accessibilityLabel={`${t('nav.symbol')} ${symbol.character}${selected ? t('receive.selected') : ''}`}
 									onPress={() => {
 										const next = selected
 											? settings.customSymbolIds.filter((x) => x !== id)
@@ -263,7 +264,7 @@ export function TransmitScreen ({ navigation }: Props) {
 			) : null}
 
 			<Text style={[styles.label, { color: colors.textSecondary }]}>
-				Длина сессии
+				{t('receive.sessionLength')}
 			</Text>
 			<View style={styles.row}>
 				{([10, 20, 50] as const).map((value) => (
@@ -282,7 +283,7 @@ export function TransmitScreen ({ navigation }: Props) {
 			</View>
 
 			<Text style={[styles.label, { color: colors.textSecondary }]}>
-				Скорость ключа {settings.characterWpm} WPM
+				{t('transmit.speed', { wpm: settings.characterWpm })}
 			</Text>
 			<View style={styles.row}>
 				<AppButton
@@ -318,7 +319,7 @@ export function TransmitScreen ({ navigation }: Props) {
 			</View>
 
 			<Text style={[styles.label, { color: colors.textSecondary }]}>
-				Тон {settings.toneFrequencyHz} Гц
+				{t('receive.tone', { hz: settings.toneFrequencyHz })}
 			</Text>
 			<View style={styles.row}>
 				<AppButton
@@ -357,7 +358,7 @@ export function TransmitScreen ({ navigation }: Props) {
 				<Text style={[styles.error, { color: colors.danger }]}>{error}</Text>
 			) : null}
 
-			<AppButton label="Начать передачу" onPress={() => void start()} />
+			<AppButton label={t('transmit.start')} onPress={() => void start()} />
 		</Screen>
 	)
 }

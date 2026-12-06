@@ -12,7 +12,6 @@ import { AccuracyChart } from '@/src/components/stats/AccuracyChart'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import { BannerAdSlot } from '@/src/ads'
 import {
-	WEEKDAY_LABELS_RU,
 	addLocalDays,
 	aggregateRange,
 	aggregateToday,
@@ -40,6 +39,11 @@ import {
 	getSymbolStatsMap,
 } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
+import {
+	localizedLessonTitle,
+	useOptionalI18n,
+	type AppLocale,
+} from '@/src/i18n'
 import type { LearningProgress, SymbolStatsMap } from '@/src/types'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Stats'>
@@ -47,61 +51,76 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Stats'>
 type RangeDays = 7 | 30
 type SkillTab = 'receive' | 'transmit'
 
-function formatMinutes (ms: number): string {
+function formatMinutes (
+	ms: number,
+	t: (key: 'stats.zeroMinutes' | 'stats.minutes', params?: { value: number }) => string,
+): string {
 	if (ms <= 0) {
-		return '0 мин'
+		return t('stats.zeroMinutes')
 	}
 	const minutes = Math.max(1, Math.round(ms / 60_000))
-	return `${minutes} мин`
+	return t('stats.minutes', { value: minutes })
 }
 
-function formatSessionWhen (iso: string, todayKey: string): string {
+function formatSessionWhen (
+	iso: string,
+	todayKey: string,
+	t: (key: 'stats.todayAt' | 'stats.yesterdayAt', params?: { time: string }) => string,
+): string {
 	const local = toLocalDateKey(new Date(iso))
 	const time = new Date(iso)
 	const hh = String(time.getHours()).padStart(2, '0')
 	const mm = String(time.getMinutes()).padStart(2, '0')
+	const clock = `${hh}:${mm}`
 	if (local === todayKey) {
-		return `Сегодня ${hh}:${mm}`
+		return t('stats.todayAt', { time: clock })
 	}
 	if (local === addLocalDays(todayKey, -1)) {
-		return `Вчера ${hh}:${mm}`
+		return t('stats.yesterdayAt', { time: clock })
 	}
-	return `${local} ${hh}:${mm}`
+	return `${local} ${clock}`
 }
 
-function sourceLabel (session: SessionSummary): string {
+function sourceLabel (
+	session: SessionSummary,
+	t: ReturnType<typeof useOptionalI18n>['t'],
+	locale: AppLocale,
+): string {
 	switch (session.source) {
-		case 'lesson':
-			return session.lessonId
-				? getLessonById(session.lessonId)?.title ?? 'Урок'
-				: 'Урок'
+		case 'lesson': {
+			const lesson = session.lessonId ? getLessonById(session.lessonId) : undefined
+			return lesson ? localizedLessonTitle(lesson, locale) : t('nav.lesson')
+		}
 		case 'daily':
-			return 'Тренировка дня'
+			return t('nav.daily')
 		case 'quick':
-			return 'Быстрая тренировка'
+			return t('nav.quick')
 		case 'transmit':
-			return 'Передача'
+			return t('nav.transmit')
 		case 'receive':
 		default: {
 			const kind = session.contentKind
 			if (kind === 'word') {
-				return 'Приём · Слова'
+				return t('stats.receiveWords')
 			}
 			if (kind === 'group') {
-				return 'Приём · Группы'
+				return t('stats.receiveGroups')
 			}
 			if (kind === 'phrase') {
-				return 'Приём · Фразы'
+				return t('stats.receivePhrases')
 			}
 			if (kind === 'digits') {
-				return 'Приём · Цифры'
+				return t('stats.receiveDigits')
 			}
-			return 'Приём'
+			return t('stats.receive')
 		}
 	}
 }
 
-function sessionScoreLine (session: SessionSummary): string {
+function sessionScoreLine (
+	session: SessionSummary,
+	t: ReturnType<typeof useOptionalI18n>['t'],
+): string {
 	if (session.source === 'transmit') {
 		return `${session.correctItems}/${session.itemCount} · ${session.itemAccuracyPercent}%`
 	}
@@ -110,7 +129,11 @@ function sessionScoreLine (session: SessionSummary): string {
 		session.characterTotal != null &&
 		session.characterTotal > 0
 	) {
-		return `${session.correctItems}/${session.itemCount} · ${session.characterAccuracyPercent}% по символам`
+		return t('stats.byCharacters', {
+			correct: session.correctItems,
+			total: session.itemCount,
+			accuracy: session.characterAccuracyPercent,
+		})
 	}
 	return `${session.correctItems}/${session.itemCount} · ${session.itemAccuracyPercent}%`
 }
@@ -133,6 +156,7 @@ function knownLettersForCourse (
 }
 
 export function StatsScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
 	const [sessions, setSessions] = useState<SessionSummary[]>([])
@@ -227,22 +251,38 @@ export function StatsScreen ({ navigation }: Props) {
 	const chartSummary = useMemo(() => {
 		const withData = chartPoints.filter((p) => p.percent != null)
 		if (withData.length === 0) {
-			return skill === 'receive'
-				? `Точность приёма за ${rangeDays} дней: нет данных`
-				: `Точность передачи за ${rangeDays} дней: нет данных`
+			return t('stats.accuracyNone', {
+				skill: skill === 'receive' ? t('stats.skillReceive') : t('stats.skillTransmit'),
+				days: rangeDays,
+			})
 		}
 		const avg = Math.round(
 			withData.reduce((sum, p) => sum + (p.percent ?? 0), 0) /
 				withData.length,
 		)
-		const label = skill === 'receive' ? 'приёма' : 'передачи'
-		return `Точность ${label} за ${rangeDays} дней: в среднем ${avg} процентов по ${withData.length} активным дням`
-	}, [chartPoints, rangeDays, skill])
+		const label = skill === 'receive' ? t('stats.skillReceive') : t('stats.skillTransmit')
+		return t('stats.accuracySummary', {
+			skill: label,
+			days: rangeDays,
+			avg,
+			count: withData.length,
+		})
+	}, [chartPoints, rangeDays, skill, t])
 
 	const weekStrip = useMemo(() => {
 		const start = addLocalDays(todayKey, -localWeekdayIndex(todayKey))
 		const completed = new Set(dailyDates)
-		return WEEKDAY_LABELS_RU.map((label, index) => {
+		const weekdayKeys = [
+			'weekday.monShort',
+			'weekday.tueShort',
+			'weekday.wedShort',
+			'weekday.thuShort',
+			'weekday.friShort',
+			'weekday.satShort',
+			'weekday.sunShort',
+		] as const
+		return weekdayKeys.map((weekdayKey, index) => {
+			const label = t(weekdayKey)
 			const key = addLocalDays(start, index)
 			const done = completed.has(key)
 			const isFuture = key > todayKey
@@ -253,7 +293,7 @@ export function StatsScreen ({ navigation }: Props) {
 				isToday: key === todayKey,
 			}
 		})
-	}, [dailyDates, todayKey])
+	}, [dailyDates, todayKey, t])
 
 	const skillAccuracy =
 		skill === 'receive' ? range.receive : range.transmit
@@ -268,7 +308,7 @@ export function StatsScreen ({ navigation }: Props) {
 		return (
 			<Screen footer={<BannerAdSlot placement="stats" />} includeBottomSafeArea={false}>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Загрузка…
+					{t('common.loading')}
 				</Text>
 			</Screen>
 		)
@@ -283,14 +323,13 @@ export function StatsScreen ({ navigation }: Props) {
 			>
 				<SurfaceCard style={styles.card}>
 					<Text style={[styles.title, { color: colors.textPrimary }]}>
-						Пока нет статистики
+						{t('stats.emptyTitle')}
 					</Text>
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Пройдите урок или тренировку дня — здесь появятся точность,
-						серия и история занятий.
+						{t('stats.emptyBody')}
 					</Text>
 					<AppButton
-						label="На главный"
+						label={t('result.homeShort')}
 						onPress={() => navigation.navigate('Home')}
 						style={styles.topGap}
 					/>
@@ -321,19 +360,18 @@ export function StatsScreen ({ navigation }: Props) {
 		>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.section, { color: colors.accent }]}>
-					Сегодня
+					{t('stats.today')}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					{formatMinutes(today.durationMs)} · сессий:{' '}
-					{today.sessionCount}
+					{formatMinutes(today.durationMs, t)} · {t('stats.sessions', { count: today.sessionCount })}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Приём:{' '}
+					{t('stats.receive')}:{' '}
 					{today.receiveCharacterAccuracyPercent == null
 						? '—'
 						: `${today.receiveCharacterAccuracyPercent}%`}
 					{' · '}
-					Передача:{' '}
+					{t('nav.transmit')}:{' '}
 					{today.transmitAccuracyPercent == null
 						? '—'
 						: `${today.transmitAccuracyPercent}%`}
@@ -342,17 +380,19 @@ export function StatsScreen ({ navigation }: Props) {
 
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.section, { color: colors.accent }]}>
-					Серия
+					{t('stats.streak')}
 				</Text>
 				<Text
 					style={[styles.score, { color: colors.textPrimary }]}
-					accessibilityLabel={`Серия ${streak?.current ?? 0} дней`}
+					accessibilityLabel={t('stats.streakA11y', {
+						count: streak?.current ?? 0,
+					})}
 				>
 					🔥 {streak?.current ?? 0}{' '}
-					{(streak?.current ?? 0) === 1 ? 'день' : 'дней'} подряд
+					{(streak?.current ?? 0) === 1 ? t('stats.day.one') : t('stats.day.many')} {t('stats.inARow')}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Лучший результат: {streak?.best ?? 0} дней
+					{t('stats.bestStreak', { count: streak?.best ?? 0 })}
 				</Text>
 				<View style={styles.weekRow}>
 					{weekStrip.map((day) => (
@@ -384,13 +424,13 @@ export function StatsScreen ({ navigation }: Props) {
 
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.section, { color: colors.accent }]}>
-					Прогресс курса
+					{t('stats.courseProgress')}
 				</Text>
 				<Text style={[styles.body, { color: colors.textPrimary }]}>
-					{course?.title ?? 'Курс'}
+					{course?.title ?? t('nav.course')}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Изучено {knownLetters} / {letterTotal}
+					{t('stats.knownOf', { known: knownLetters, total: letterTotal })}
 				</Text>
 				<View
 					style={[
@@ -409,34 +449,36 @@ export function StatsScreen ({ navigation }: Props) {
 					/>
 				</View>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					{lesson?.title ?? 'Урок'} · уроков:{' '}
-					{progress?.completedLessonIds.length ?? 0}
+					{lesson ? localizedLessonTitle(lesson, locale) : t('nav.lesson')} · {t('stats.lessonsDone', {
+						count: progress?.completedLessonIds.length ?? 0,
+					})}
 				</Text>
 				{showBothCourses ? (
 					<Text style={[styles.meta, { color: colors.textTertiary }]}>
-						Международная: изучено{' '}
-						{knownLettersForCourse(
-							progress?.knownSymbolIds ?? [],
-							'latin-main',
-						)}{' '}
-						/ {letterTotalForCourse('latin-main')}
+						{t('stats.latinKnown', {
+							count: knownLettersForCourse(
+								progress?.knownSymbolIds ?? [],
+								'latin-main',
+							),
+							total: letterTotalForCourse('latin-main'),
+						})}
 					</Text>
 				) : null}
 			</SurfaceCard>
 
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.section, { color: colors.accent }]}>
-					Точность
+					{t('result.accuracy')}
 				</Text>
 				<View style={styles.row}>
 					<AppButton
-						label="7 дней"
+						label={t('stats.days7')}
 						variant={rangeDays === 7 ? 'primary' : 'secondary'}
 						style={styles.flex}
 						onPress={() => setRangeDays(7)}
 					/>
 					<AppButton
-						label="30 дней"
+						label={t('stats.days30')}
 						variant={rangeDays === 30 ? 'primary' : 'secondary'}
 						style={styles.flex}
 						onPress={() => setRangeDays(30)}
@@ -444,13 +486,13 @@ export function StatsScreen ({ navigation }: Props) {
 				</View>
 				<View style={styles.row}>
 					<AppButton
-						label="Приём"
+						label={t('stats.receive')}
 						variant={skill === 'receive' ? 'primary' : 'secondary'}
 						style={styles.flex}
 						onPress={() => setSkill('receive')}
 					/>
 					<AppButton
-						label="Передача"
+						label={t('nav.transmit')}
 						variant={skill === 'transmit' ? 'primary' : 'secondary'}
 						style={styles.flex}
 						onPress={() => setSkill('transmit')}
@@ -458,12 +500,13 @@ export function StatsScreen ({ navigation }: Props) {
 				</View>
 				<Text style={[styles.body, { color: colors.textPrimary }]}>
 					{skillAccuracy.percent == null
-						? 'Нет данных'
+						? t('stats.noData')
 						: `${skillAccuracy.percent}%`}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Активных дней: {range.activeDays} · сессий:{' '}
-					{range.totalSessions} · {formatMinutes(range.practiceDurationMs)}
+					{t('stats.activeDays', { count: range.activeDays })} · {t('stats.sessions', {
+						count: range.totalSessions,
+					})} · {formatMinutes(range.practiceDurationMs, t)}
 				</Text>
 				<AccuracyChart
 					points={chartPoints}
@@ -473,11 +516,11 @@ export function StatsScreen ({ navigation }: Props) {
 
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.section, { color: colors.accent }]}>
-					Слабые символы
+					{t('stats.weak')}
 				</Text>
 				{weak.length === 0 ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Пока недостаточно данных
+						{t('stats.notEnough')}
 					</Text>
 				) : (
 					weak.map((item) => {
@@ -496,26 +539,26 @@ export function StatsScreen ({ navigation }: Props) {
 
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.section, { color: colors.accent }]}>
-					Освоение
+					{t('stats.mastery')}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Освоено: {masterySummary.mastered}
+					{t('stats.mastered', { count: masterySummary.mastered })}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					В процессе: {masterySummary.learning}
+					{t('stats.learning', { count: masterySummary.learning })}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Нужно повторить: {masterySummary.needsReview}
+					{t('stats.needsReview', { count: masterySummary.needsReview })}
 				</Text>
 			</SurfaceCard>
 
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.section, { color: colors.accent }]}>
-					Последние тренировки
+					{t('stats.recent')}
 				</Text>
 				{recent.length === 0 ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Пока пусто
+						{t('stats.recentEmpty')}
 					</Text>
 				) : (
 					recent.map((session) => (
@@ -523,17 +566,17 @@ export function StatsScreen ({ navigation }: Props) {
 							<Text
 								style={[styles.meta, { color: colors.textTertiary }]}
 							>
-								{formatSessionWhen(session.finishedAt, todayKey)}
+								{formatSessionWhen(session.finishedAt, todayKey, t)}
 							</Text>
 							<Text
 								style={[styles.body, { color: colors.textPrimary }]}
 							>
-								{sourceLabel(session)}
+								{sourceLabel(session, t, locale)}
 							</Text>
 							<Text
 								style={[styles.meta, { color: colors.textSecondary }]}
 							>
-								{sessionScoreLine(session)}
+								{sessionScoreLine(session, t)}
 							</Text>
 						</View>
 					))

@@ -20,6 +20,7 @@ import {
 	typography,
 	useTheme,
 } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 
 type ButtonProps = {
 	label: string
@@ -38,6 +39,7 @@ export function AppButton ({
 	accessibilityLabel,
 	style,
 }: ButtonProps) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const isPrimary = variant === 'primary'
 	const isSecondary = variant === 'secondary'
@@ -85,6 +87,7 @@ type CardProps = {
 }
 
 export function SurfaceCard ({ children, style }: CardProps) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	return (
 		<View
@@ -113,6 +116,7 @@ export function ModeCard ({
 	onPress,
 	accessibilityLabel,
 }: ModeCardProps) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	return (
 		<Pressable
@@ -147,6 +151,7 @@ type SecondaryLinkProps = {
 
 /** Textual secondary navigation row (course, stats, settings, …). */
 export function SecondaryLink ({ label, onPress }: SecondaryLinkProps) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	return (
 		<Pressable

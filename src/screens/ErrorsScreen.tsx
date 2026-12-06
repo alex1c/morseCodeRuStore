@@ -36,23 +36,27 @@ import {
 } from '@/src/storage'
 import { wallTimeMs } from '@/src/utils/clock'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { selectPlural, useOptionalI18n } from '@/src/i18n'
 import type { SymbolStatsMap } from '@/src/types'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Errors'>
 
-function attemptsLabel (count: number): string {
-	const mod10 = count % 10
-	const mod100 = count % 100
-	if (mod10 === 1 && mod100 !== 11) {
-		return `${count} попытка`
-	}
-	if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-		return `${count} попытки`
-	}
-	return `${count} попыток`
+function attemptsLabel (
+	count: number,
+	locale: Parameters<typeof selectPlural>[0],
+	t: (key: 'errors.attempts.one' | 'errors.attempts.few' | 'errors.attempts.many' | 'errors.attempts.other', params?: { count: number }) => string,
+): string {
+	const form = selectPlural(locale, count, {
+		one: t('errors.attempts.one', { count }),
+		few: t('errors.attempts.few', { count }),
+		many: t('errors.attempts.many', { count }),
+		other: t('errors.attempts.other', { count }),
+	})
+	return form
 }
 
 export function ErrorsScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
 	const [statsMap, setStatsMap] = useState<SymbolStatsMap>({})
@@ -177,15 +181,14 @@ export function ErrorsScreen ({ navigation }: Props) {
 		return (
 			<Screen footer={<BannerAdSlot placement="errors" />} includeBottomSafeArea={false}>
 				<Text style={[styles.title, { color: colors.textPrimary }]}>
-					Мои ошибки
+					{t('errors.title')}
 				</Text>
 				<SurfaceCard style={styles.card}>
 					<Text style={[styles.body, { color: colors.textSecondary }]}>
-						Здесь появятся ваши слабые символы. После нескольких
-						тренировок приложение покажет, что стоит повторить.
+						{t('errors.intro')}
 					</Text>
 					<AppButton
-						label="Начать тренировку"
+						label={t('receive.start')}
 						onPress={() => navigation.navigate('Receive')}
 					/>
 				</SurfaceCard>
@@ -200,16 +203,16 @@ export function ErrorsScreen ({ navigation }: Props) {
 			contentStyle={styles.content}
 		>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Мои ошибки
+				{t('errors.title')}
 			</Text>
 
 			<Text style={[styles.section, { color: colors.textSecondary }]}>
-				Слабые символы
+				{t('stats.weak')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				{weak.length === 0 ? (
 					<Text style={[styles.body, { color: colors.textSecondary }]}>
-						Пока нет явно слабых символов.
+						{t('errors.noWeak')}
 					</Text>
 				) : (
 					weak.map((item) => {
@@ -224,7 +227,10 @@ export function ErrorsScreen ({ navigation }: Props) {
 									})
 								}
 								accessibilityRole="button"
-								accessibilityLabel={`Символ ${symbol?.character ?? '?'}, точность ${Math.round(item.accuracyPercent)} процентов`}
+								accessibilityLabel={t('errors.symbolA11y', {
+									symbol: symbol?.character ?? '?',
+									value: Math.round(item.accuracyPercent),
+								})}
 								style={styles.rowItem}
 							>
 								<Text
@@ -236,22 +242,22 @@ export function ErrorsScreen ({ navigation }: Props) {
 									style={[styles.meta, { color: colors.textSecondary }]}
 								>
 									{Math.round(item.accuracyPercent)}% ·{' '}
-									{attemptsLabel(item.attempts)}
+									{attemptsLabel(item.attempts, locale, t)}
 								</Text>
 							</Pressable>
 						)
 					})
 				)}
-				<AppButton label="Тренировать слабые" onPress={startWeak} />
+				<AppButton label={t('errors.train')} onPress={startWeak} />
 			</SurfaceCard>
 
 			<Text style={[styles.section, { color: colors.textSecondary }]}>
-				Чаще всего путаю
+				{t('errors.pairs')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				{pairs.length === 0 ? (
 					<Text style={[styles.body, { color: colors.textSecondary }]}>
-						Пар путаницы пока нет.
+						{t('errors.noPairs')}
 					</Text>
 				) : (
 					pairs.map((pair) => {
@@ -267,10 +273,10 @@ export function ErrorsScreen ({ navigation }: Props) {
 								<Text
 									style={[styles.meta, { color: colors.textSecondary }]}
 								>
-									{pair.total} ошибок
+									{t('errors.pairCount', { count: pair.total })}
 								</Text>
 								<AppButton
-									label="Тренировать пару"
+									label={t('errors.trainPair')}
 									variant="secondary"
 									onPress={() =>
 										startPair(pair.symbolIdA, pair.symbolIdB)
@@ -283,12 +289,12 @@ export function ErrorsScreen ({ navigation }: Props) {
 			</SurfaceCard>
 
 			<Text style={[styles.section, { color: colors.textSecondary }]}>
-				Нужно повторить
+				{t('home.needRepeat')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				{overdue.length === 0 ? (
 					<Text style={[styles.body, { color: colors.textSecondary }]}>
-						Нет давно не повторённых символов.
+						{t('errors.noOverdue')}
 					</Text>
 				) : (
 					<Text style={[styles.body, { color: colors.textPrimary }]}>
@@ -298,7 +304,7 @@ export function ErrorsScreen ({ navigation }: Props) {
 					</Text>
 				)}
 				<AppButton
-					label="Умная тренировка"
+					label={t('receive.adaptive')}
 					variant="secondary"
 					onPress={startAdaptive}
 				/>

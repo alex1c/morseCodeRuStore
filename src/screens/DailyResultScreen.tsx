@@ -36,15 +36,20 @@ import {
 } from '@/src/storage'
 import { wallTimeMs } from '@/src/utils/clock'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DailyResult'>
 
-function formatDuration (ms: number): string {
+function formatDuration (
+	ms: number,
+	t: (key: 'stats.minutes', params?: { value: number }) => string,
+): string {
 	const minutes = Math.max(1, Math.round(ms / 60_000))
-	return `${minutes} мин`
+	return t('stats.minutes', { value: minutes })
 }
 
 export function DailyResultScreen ({ navigation, route }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
 	const runAfterAd = useRunAfterInterstitial()
@@ -146,7 +151,7 @@ export function DailyResultScreen ({ navigation, route }: Props) {
 	return (
 		<Screen footer={<BannerAdSlot placement="daily_result" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Тренировка дня завершена
+				{t('daily.finished')}
 			</Text>
 			<Text style={[styles.mix, { color: colors.textSecondary }]}>
 				{planMixSummary}
@@ -157,40 +162,42 @@ export function DailyResultScreen ({ navigation, route }: Props) {
 					{result.correct} / {result.total}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Точность по символам: {result.characterAccuracyPercent}%
+					{t('daily.charAccuracy', {
+						value: result.characterAccuracyPercent,
+					})}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					{formatDuration(durationMs)}
+					{formatDuration(durationMs, t)}
 				</Text>
 				{strong ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Сегодня лучше всего:{'\n'}
+						{t('daily.bestToday')}{'\n'}
 						{strong}
 					</Text>
 				) : null}
 				{review ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Повторить завтра:{'\n'}
+						{t('daily.retryTomorrow')}{'\n'}
 						{review}
 					</Text>
 				) : null}
 				<Text
 					style={[styles.streak, { color: colors.primary }]}
-					accessibilityLabel={`Серия ${streak.current} дней`}
+					accessibilityLabel={t('stats.streakA11y', { count: streak.current })}
 				>
-					🔥 Серия: {streak.current}{' '}
-					{streak.current === 1 ? 'день' : 'дней'}
+					🔥 {t('home.streak', { count: streak.current })}{' '}
+					{streak.current === 1 ? t('stats.day.one') : t('stats.day.many')}
 				</Text>
 				{streak.best > 0 ? (
 					<Text style={[styles.meta, { color: colors.textTertiary }]}>
-						Лучший результат: {streak.best} дней
+						{t('stats.bestStreak', { count: streak.best })}
 					</Text>
 				) : null}
 			</SurfaceCard>
 
 			<View style={styles.actions}>
 				<AppButton
-					label="Повторить тренировку"
+					label={t('result.retryPractice')}
 					onPress={() => {
 						runAfterAd('daily_result_continue', () => {
 							void restartDaily()
@@ -198,7 +205,7 @@ export function DailyResultScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label="Тренировать слабые"
+					label={t('errors.train')}
 					variant="secondary"
 					onPress={() => {
 						runAfterAd('result_mode_switch', () => {
@@ -207,7 +214,7 @@ export function DailyResultScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label="На главный"
+					label={t('result.homeShort')}
 					variant="secondary"
 					onPress={() => {
 						// Daily is no longer unconditionally excluded (Phase R1).

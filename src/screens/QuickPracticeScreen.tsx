@@ -27,13 +27,15 @@ import {
 } from '@/src/storage'
 import { wallTimeMs } from '@/src/utils/clock'
 import { typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'QuickPractice'>
 
 export function QuickPracticeScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
-	const [status, setStatus] = useState('Готовим тренировку…')
+	const [status, setStatus] = useState(t('quick.preparing'))
 	const launchedRef = useRef(false)
 
 	useFocusEffect(
@@ -75,7 +77,7 @@ export function QuickPracticeScreen ({ navigation }: Props) {
 						}
 
 					if (plan.symbolIds.length === 0) {
-						setStatus('Нет доступных символов для тренировки.')
+						setStatus(t('quick.noSymbols'))
 						return
 					}
 
@@ -99,7 +101,7 @@ export function QuickPracticeScreen ({ navigation }: Props) {
 					})
 				} catch {
 					if (active) {
-						setStatus('Не удалось начать тренировку.')
+						setStatus(t('quick.startFailed'))
 					}
 				}
 			})()

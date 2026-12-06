@@ -30,9 +30,7 @@ import {
 	evaluateTransmitSequence,
 	getSymbolById,
 	getVisualMnemonicBySymbolId,
-	qualityLabelRu,
 	sequenceToPattern,
-	timingSummaryLabelRu,
 } from '@/src/domain'
 import { useAds } from '@/src/ads'
 import { acquirePlaybackProtection } from '@/src/ads/playbackProtection'
@@ -61,11 +59,13 @@ import {
 } from '@/src/features/session-history'
 import { createSessionLeaveGuard } from '@/src/features/session/sessionLeaveGuard'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 import { wallTimeMs } from '@/src/utils/clock'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TransmitSession'>
 
 export function TransmitSessionScreen ({ navigation, route }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { setTrainingActive, setAudioActive } = useAds()
 	const [settings] = useState<TransmitSettings>(route.params.settings)
@@ -333,7 +333,15 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 				quality: classified.quality,
 			}
 		if (press) {
-			setLastQuality(qualityLabelRu(press.quality))
+			setLastQuality(
+				press.quality === 'tooShort'
+					? t('transmit.short')
+					: press.quality === 'tooLong'
+						? t('transmit.long')
+						: press.quality === 'acceptable'
+							? t('transmit.ok')
+							: t('transmit.good'),
+			)
 		}
 		applyMachine({ type: 'KEY_UP', press })
 		scheduleAutoEvalIfReady()
@@ -341,14 +349,14 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 
 	const statusLabel =
 		ctx.state === 'keyDown'
-			? 'Держите…'
+			? t('transmit.holding')
 			: ctx.state === 'feedbackCorrect'
-				? 'Правильно'
+				? t('receive.correct')
 				: ctx.state === 'feedbackWrong'
-					? 'Ошибка'
+					? t('receive.error')
 					: ctx.state === 'collecting'
-						? 'Продолжайте или нажмите «Готово»'
-						: 'Передайте символ'
+						? t('transmit.continueHint')
+						: t('transmit.send')
 
 	const sentPattern = sequenceToPattern(ctx.presses.map((p) => p.element))
 
@@ -366,10 +374,10 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 				}
 				return
 			}
-			Alert.alert('Завершить тренировку?', undefined, [
-				{ text: 'Продолжить', style: 'cancel' },
+			Alert.alert(t('receive.finishTitle'), undefined, [
+				{ text: t('common.continue'), style: 'cancel' },
 				{
-					text: 'Завершить',
+					text: t('lesson.finish'),
 					style: 'destructive',
 					onPress: () => applyMachine({ type: 'CANCEL' }),
 				},
@@ -404,7 +412,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 
 			<SurfaceCard style={styles.targetCard}>
 				<Text style={[styles.prompt, { color: colors.textSecondary }]}>
-					Передайте:
+					{t('transmit.prompt')}
 				</Text>
 				<Text style={[styles.target, { color: colors.textPrimary }]}>
 					{expected?.character ?? '?'}
@@ -415,9 +423,11 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 				{showHint && expected ? (
 					<Text
 						style={[styles.hintPattern, { color: colors.primary }]}
-						accessibilityLabel={`Подсказка: ${expected.code
-							.map((el) => (el === 'dot' ? 'точка' : 'тире'))
-							.join(' ')}`}
+						accessibilityLabel={t('transmit.hintCode', {
+							code: expected.code
+								.map((el) => (el === 'dot' ? t('dot.word') : t('dash.word')))
+								.join(' '),
+						})}
 					>
 						{sequenceToPattern(expected.code)}
 					</Text>
@@ -426,32 +436,34 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 
 			<SurfaceCard>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Вы передали:
+					{t('transmit.youSent')}
 				</Text>
 				<Text
 					style={[styles.sent, { color: colors.textPrimary }]}
 					accessibilityLabel={
 						ctx.presses.length === 0
-							? 'Пока ничего не передано'
-							: `Передано: ${ctx.presses
-								.map((p) =>
-									p.element === 'dot' ? 'точка' : 'тире',
-								)
-								.join(' ')}`
+							? t('transmit.nothing')
+							: t('transmit.sent', {
+								code: ctx.presses
+									.map((p) =>
+										p.element === 'dot' ? t('dot.word') : t('dash.word'),
+									)
+									.join(' '),
+							})
 					}
 				>
 					{sentPattern || '—'}
 				</Text>
 				{lastQuality ? (
 					<Text style={[styles.meta, { color: colors.textTertiary }]}>
-						Последний элемент: {lastQuality}
+						{t('transmit.lastElement', { value: lastQuality })}
 					</Text>
 				) : null}
 			</SurfaceCard>
 
 			<Pressable
 				accessibilityRole="button"
-				accessibilityLabel="Телеграфный ключ. Нажмите и удерживайте"
+				accessibilityLabel={t('transmit.holdA11y')}
 				disabled={
 					!canKey(ctx) &&
 					ctx.state !== 'keyDown'
@@ -485,14 +497,14 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 					]}
 				>
 					{ctx.state === 'keyDown'
-						? 'Удерживайте'
-						: 'НАЖМИ И УДЕРЖИВАЙ'}
+						? t('transmit.holdShort')
+						: t('transmit.hold')}
 				</Text>
 			</Pressable>
 
 			<View style={styles.row}>
 				<AppButton
-					label="Сбросить"
+					label={t('transmit.reset')}
 					variant="secondary"
 					style={styles.flex}
 					onPress={() => {
@@ -502,7 +514,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label="Удалить последний"
+					label={t('transmit.deleteLast')}
 					variant="secondary"
 					style={styles.flex}
 					onPress={() => {
@@ -514,7 +526,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 
 			<View style={styles.row}>
 				<AppButton
-					label="Подсказка"
+					label={t('transmit.hint')}
 					variant="secondary"
 					style={styles.flex}
 					onPress={() => {
@@ -523,7 +535,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label="Готово"
+					label={t('transmit.ready')}
 					style={styles.flex}
 					disabled={ctx.presses.length === 0}
 					onPress={() => {
@@ -536,24 +548,26 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 			expected ? (
 				<SurfaceCard style={styles.feedback}>
 					<Text style={[styles.status, { color: colors.textPrimary }]}>
-						Вы передали: {sentPattern || '—'}
+						{t('transmit.youSent')} {sentPattern || '—'}
 					</Text>
 					{ctx.state === 'feedbackCorrect' ? (
 						<Text style={[styles.status, { color: colors.success }]}>
-							✓ Правильно · Ритм:{' '}
-							{timingSummaryLabelRu(
-								ctx.answered[ctx.answered.length - 1]
-									?.timingSummary ?? 'good',
-							)}
+							✓ {t('receive.correct')} · {t('result.rhythm', {
+								value:
+									(ctx.answered[ctx.answered.length - 1]
+										?.timingSummary ?? 'good') === 'good'
+										? t('transmit.good')
+										: t('transmit.practice'),
+							})}
 						</Text>
 					) : (
 						<>
 							<Text style={[styles.status, { color: colors.danger }]}>
-								Правильно: {sequenceToPattern(expected.code)}
+								{t('receive.correct')}: {sequenceToPattern(expected.code)}
 							</Text>
 							{hasMnemonic ? (
 								<AppButton
-									label="Визуальная подсказка"
+									label={t('symbol.hint')}
 									variant="secondary"
 									onPress={() => setShowMnemonic((v) => !v)}
 								/>
@@ -562,7 +576,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 					)}
 					<View style={styles.row}>
 						<AppButton
-							label="Прослушать"
+							label={t('common.play')}
 							variant="secondary"
 							style={styles.flex}
 							onPress={() => {
@@ -574,7 +588,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 							}}
 						/>
 						<AppButton
-							label="Попробовать ещё раз"
+							label={t('transmit.retry')}
 							variant="secondary"
 							style={styles.flex}
 							onPress={() => {
@@ -585,7 +599,7 @@ export function TransmitSessionScreen ({ navigation, route }: Props) {
 						/>
 					</View>
 					<AppButton
-						label="Дальше"
+						label={t('common.nextQuestion')}
 						onPress={() => {
 							setShowHint(false)
 							setShowMnemonic(false)

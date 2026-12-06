@@ -20,11 +20,13 @@ import { BannerAdSlot, useRunAfterInterstitial } from '@/src/ads'
 import { getSymbolById } from '@/src/domain'
 import type { RootStackParamList } from '@/src/navigation/types'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 import { wallTimeMs } from '@/src/utils/clock'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ReceiveResult'>
 
 export function ReceiveResultScreen ({ navigation, route }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const runAfterAd = useRunAfterInterstitial()
 	const { result, settings, symbolPool, weights, durationMs } = route.params
@@ -72,7 +74,9 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 	const durationLabel =
 		durationMs == null
 			? null
-			: `${Math.max(1, Math.round(durationMs / 60_000))} мин`
+			: t('result.minutes', {
+				value: Math.max(1, Math.round(durationMs / 60_000)),
+			})
 
 	const multiWrongItems = result.wrongItems.filter(
 		(item) => item.contentKind !== 'symbol',
@@ -132,7 +136,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 	return (
 		<Screen footer={<BannerAdSlot placement="receive_result" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Тренировка завершена
+				{t('result.sessionDone')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.score, { color: colors.textPrimary }]}>
@@ -143,36 +147,42 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 				</Text>
 				{showCharacterAccuracy ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						По символам: {result.characterAccuracyPercent}%
+						{t('result.byCharacters', {
+							value: result.characterAccuracyPercent,
+						})}
 						{' '}
 						({result.characterCorrect}/{result.characterTotal})
 					</Text>
 				) : null}
 				{durationLabel ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Длительность: {durationLabel}
+						{t('result.duration', { value: durationLabel })}
 					</Text>
 				) : null}
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Среднее время ответа:{' '}
-					{result.averageResponseTimeMs == null
-						? '—'
-						: `${(result.averageResponseTimeMs / 1000).toFixed(1)} сек`}
+					{t('result.avgAnswer', {
+						value:
+							result.averageResponseTimeMs == null
+								? '—'
+								: t('result.seconds', {
+									value: (result.averageResponseTimeMs / 1000).toFixed(1),
+								}),
+					})}
 				</Text>
 				{strong ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Сильные: {strong}
+						{t('result.strong', { value: strong })}
 					</Text>
 				) : null}
 				{errors ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Ошибки:{'\n'}
+						{t('result.errors')}{'\n'}
 						{errors}
 					</Text>
 				) : null}
 				{pairs ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Пары:{'\n'}
+						{t('result.pairs')}{'\n'}
 						{pairs}
 					</Text>
 				) : null}
@@ -181,7 +191,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 			<View style={styles.actions}>
 				{result.wrongItems.length > 0 ? (
 					<AppButton
-						label="Повторить ошибки"
+						label={t('result.retryErrors')}
 						onPress={() => {
 							runAfterAd('result_retry', () => {
 								retryErrors()
@@ -190,7 +200,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 					/>
 				) : null}
 				<AppButton
-					label="Ещё раз"
+					label={t('result.again')}
 					onPress={() => {
 						runAfterAd('result_retry', () => {
 							navigation.replace('ReceiveSession', {
@@ -205,7 +215,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label="Изменить настройки"
+					label={t('receive.changeSettings')}
 					variant="secondary"
 					onPress={() => {
 						runAfterAd('result_mode_switch', () => {
@@ -214,7 +224,7 @@ export function ReceiveResultScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label="На главный экран"
+					label={t('common.home')}
 					variant="secondary"
 					onPress={() => {
 						runAfterAd('result_home', () => {

@@ -5,6 +5,7 @@ import { getSymbolById, sequenceToPattern } from '@/src/domain/morse'
 import { getVisualMnemonicBySymbolId } from '@/src/domain/visual-mnemonic'
 import { describeMorsePattern } from '@/src/features/translator'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 
 type VisualMnemonicCardProps = {
 	symbolId: string
@@ -17,6 +18,7 @@ export function VisualMnemonicCard ({
 	activeElementIndex = -1,
 	showPattern = true,
 }: VisualMnemonicCardProps) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const symbol = getSymbolById(symbolId)
 	if (!symbol) {
@@ -25,9 +27,14 @@ export function VisualMnemonicCard ({
 
 	const pattern = sequenceToPattern(symbol.code)
 	// Speak Morse as «точка тире» instead of reading "." / "-" literally.
-	const patternSpoken = describeMorsePattern(pattern)
-	const accessibilityLabel =
-		`Символ ${symbol.character}, код Морзе: ${patternSpoken}`
+	const patternSpoken = describeMorsePattern(pattern, {
+		dot: t('dot.word'),
+		dash: t('dash.word'),
+	})
+	const accessibilityLabel = t('symbol.morseA11y', {
+		symbol: symbol.character,
+		code: patternSpoken,
+	})
 
 	const mnemonic = getVisualMnemonicBySymbolId(symbolId)
 	if (!mnemonic) {
@@ -51,7 +58,7 @@ export function VisualMnemonicCard ({
 				</Text>
 				{/* Honest fallback — no mnemonic art for this symbol yet. */}
 				<Text style={[styles.caption, { color: colors.textTertiary }]}>
-					Базовая карточка (мнемоника в разработке)
+					{t('symbol.mnemonicDev')}
 				</Text>
 			</View>
 		)
@@ -115,7 +122,7 @@ export function VisualMnemonicCard ({
 			) : null}
 			{/* Soft invitation — does not claim the image guarantees memory. */}
 			<Text style={[styles.caption, { color: colors.textTertiary }]}>
-				Запомнить образ
+				{t('symbol.remember')}
 			</Text>
 		</View>
 	)

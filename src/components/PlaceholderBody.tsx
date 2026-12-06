@@ -6,6 +6,7 @@ import { StyleSheet, Text } from 'react-native'
 
 import { Screen } from '@/src/components/Screen'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 
 type PlaceholderScreenProps = {
 	title: string
@@ -16,6 +17,7 @@ export function PlaceholderBody ({
 	title,
 	description,
 }: PlaceholderScreenProps) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	return (
 		<Screen>
@@ -26,7 +28,7 @@ export function PlaceholderBody ({
 				{description}
 			</Text>
 			<Text style={[styles.note, { color: colors.textTertiary }]}>
-				Раздел появится в следующих фазах разработки.
+				{t('placeholder.later')}
 			</Text>
 		</Screen>
 	)

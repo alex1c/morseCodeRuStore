@@ -51,6 +51,24 @@ import {
 	type TransmitSymbolStatsMap,
 } from '@/src/features/transmit'
 import { STORAGE_KEYS, STORAGE_SCHEMA_VERSION } from './keys'
+import { getActiveStoreId } from '@/src/config/active-store'
+
+/** New Google Play installs start on the international alphabet. RuStore stays Russian. */
+export function defaultAlphabetForNewUser (): SelectedAlphabet {
+	return getActiveStoreId() === 'googleplay' ? 'LATIN' : 'RU'
+}
+
+function defaultProgressForNewUser (): LearningProgress {
+	if (defaultAlphabetForNewUser() === 'LATIN') {
+		return {
+			...DEFAULT_LEARNING_PROGRESS,
+			currentCourseId: 'latin-main',
+			currentLessonId: 'latin-lesson-1',
+			unlockedLessonIds: ['latin-lesson-1'],
+		}
+	}
+	return { ...DEFAULT_LEARNING_PROGRESS }
+}
 
 type MetaState = {
 	schemaVersion: number
@@ -242,7 +260,11 @@ export async function getUserPreferences (): Promise<UserPreferences> {
 		STORAGE_KEYS.preferences,
 	)
 	if (!stored) {
-		return { ...DEFAULT_USER_PREFERENCES }
+		// Existing saved preferences are merged below and never rewritten here.
+		return {
+			...DEFAULT_USER_PREFERENCES,
+			selectedAlphabet: defaultAlphabetForNewUser(),
+		}
 	}
 	return {
 		...DEFAULT_USER_PREFERENCES,
@@ -290,7 +312,8 @@ export async function getLearningProgress (): Promise<LearningProgress> {
 		STORAGE_KEYS.progress,
 	)
 	if (!stored) {
-		return { ...DEFAULT_LEARNING_PROGRESS }
+		// A missing progress record is a new install. Stored course ids stay untouched.
+		return defaultProgressForNewUser()
 	}
 	return {
 		...DEFAULT_LEARNING_PROGRESS,
@@ -404,10 +427,17 @@ export async function getReceiveSettings (): Promise<ReceiveSettings> {
 	const stored = await readJson<Partial<ReceiveSettings>>(
 		STORAGE_KEYS.receiveSettings,
 	)
+	if (!stored) {
+		return {
+			...DEFAULT_RECEIVE_SETTINGS,
+			alphabet: defaultAlphabetForNewUser() === 'LATIN' ? 'LATIN' : 'RU',
+			customSymbolIds: [],
+		}
+	}
 	return {
 		...DEFAULT_RECEIVE_SETTINGS,
-		...(stored ?? {}),
-		customSymbolIds: stored?.customSymbolIds ?? [],
+		...stored,
+		customSymbolIds: stored.customSymbolIds ?? [],
 	}
 }
 
@@ -592,6 +622,7 @@ export async function clearAllStorageForTests (): Promise<void> {
 		STORAGE_KEYS.sessionHistory,
 		STORAGE_KEYS.daily,
 		STORAGE_KEYS.toolSettings,
+		'@morse/ui-preferences-v1',
 	])
 	migrated = false
 	symbolStatsQueue = Promise.resolve()

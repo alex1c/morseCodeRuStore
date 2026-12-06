@@ -19,7 +19,6 @@ import { ANALYTICS_EVENTS, trackAnalyticsEvent } from '@/src/analytics'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import { BannerAdSlot } from '@/src/ads'
-import { FARNSWORTH_HINT } from '@/src/domain'
 import {
 	RECEIVE_SPACING_OPTIONS,
 	RECEIVE_TONE_MAX,
@@ -51,18 +50,18 @@ import {
 	type ToolSettings,
 } from '@/src/types'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { localizePlaybackError, useOptionalI18n } from '@/src/i18n'
 
 const BREAKDOWN_MAX_SYMBOLS = 24
 const COPY_FEEDBACK_MS = 1600
 
-const OUTPUT_MODES: {
+const OUTPUT_MODE_IDS: {
 	mode: MorseOutputMode
-	label: string
 	icon: keyof typeof Ionicons.glyphMap
 }[] = [
-	{ mode: 'audio', label: 'Звук', icon: 'volume-high' },
-	{ mode: 'vibration', label: 'Вибрация', icon: 'phone-portrait' },
-	{ mode: 'flashlight', label: 'Фонарик', icon: 'flashlight' },
+	{ mode: 'audio', icon: 'volume-high' },
+	{ mode: 'vibration', icon: 'phone-portrait' },
+	{ mode: 'flashlight', icon: 'flashlight' },
 ]
 
 function clamp (value: number, min: number, max: number): number {
@@ -74,6 +73,7 @@ function countSymbols (text: string): number {
 }
 
 export function TranslatorScreen () {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
 	const output = getSharedMorseOutputController()
@@ -158,7 +158,9 @@ export function TranslatorScreen () {
 	const warningParts: string[] = []
 	if (translation.kind === 'text-to-morse' && translation.unsupported.length > 0) {
 		warningParts.push(
-			`Неподдерживаемые символы: ${translation.unsupported.join(', ')}`,
+			t('translator.unsupported', {
+				items: translation.unsupported.join(', '),
+			}),
 		)
 	}
 	if (
@@ -166,7 +168,9 @@ export function TranslatorScreen () {
 		translation.unknownPatterns.length > 0
 	) {
 		warningParts.push(
-			`Неизвестные коды: ${translation.unknownPatterns.join(', ')}`,
+			t('translator.unknown', {
+				items: translation.unknownPatterns.join(', '),
+			}),
 		)
 	}
 
@@ -256,7 +260,7 @@ export function TranslatorScreen () {
 			return
 		}
 		if (!result.ok) {
-			setPlayError(result.error)
+			setPlayError(localizePlaybackError(result.error, t))
 		}
 		setPlaying(false)
 	}
@@ -269,23 +273,28 @@ export function TranslatorScreen () {
 
 	const inputAccessibilityLabel =
 		direction === 'text-to-morse'
-			? 'Ввод текста для перевода в азбуку Морзе'
-			: 'Ввод кода Морзе для перевода в текст'
+			? t('translator.inputTextA11y')
+			: t('translator.inputCodeA11y')
 
 	const outputAccessibilityLabel =
 		direction === 'text-to-morse' && outputText
-			? `Результат Морзе: ${describeMorsePattern(outputText.replace(/\s+/g, ' '))}`
-			: `Результат перевода: ${outputText || 'пусто'}`
+			? t('translator.resultMorse', {
+				code: describeMorsePattern(outputText.replace(/\s+/g, ' '), {
+					dot: t('dot.word'),
+					dash: t('dash.word'),
+				}),
+			})
+			: t('translator.resultText', { text: outputText || t('translator.empty') })
 
 	return (
 		<Screen footer={<BannerAdSlot placement="translator" />} includeBottomSafeArea={false} contentStyle={styles.content}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Переводчик
+				{t('translator.title')}
 			</Text>
 
 			<View style={styles.row}>
 				<AppButton
-					label="Текст → Морзе"
+					label={t('translator.textToMorse')}
 					variant={
 						direction === 'text-to-morse' ? 'primary' : 'secondary'
 					}
@@ -294,10 +303,10 @@ export function TranslatorScreen () {
 						updateSetting('translatorDirection', 'text-to-morse')
 					}}
 					style={styles.flex}
-					accessibilityLabel="Направление: текст в Морзе"
+					accessibilityLabel={t('translator.dirTextA11y')}
 				/>
 				<AppButton
-					label="Морзе → Текст"
+					label={t('translator.morseToText')}
 					variant={
 						direction === 'morse-to-text' ? 'primary' : 'secondary'
 					}
@@ -306,23 +315,23 @@ export function TranslatorScreen () {
 						updateSetting('translatorDirection', 'morse-to-text')
 					}}
 					style={styles.flex}
-					accessibilityLabel="Направление: Морзе в текст"
+					accessibilityLabel={t('translator.dirMorseA11y')}
 				/>
 			</View>
 
 			<View style={styles.row}>
 				<AppButton
-					label="Русский"
+					label={t('alphabet.russian')}
 					variant={alphabet === 'RU' ? 'primary' : 'secondary'}
 					onPress={() => updateSetting('translatorAlphabet', 'RU')}
 					style={styles.flex}
 				/>
 				<AppButton
-					label="Международная"
+					label={t('settings.alphabet.latin')}
 					variant={alphabet === 'LATIN' ? 'primary' : 'secondary'}
 					onPress={() => updateSetting('translatorAlphabet', 'LATIN')}
 					style={styles.flex}
-					accessibilityLabel="Международная азбука"
+					accessibilityLabel={t('translator.latinA11y')}
 				/>
 			</View>
 
@@ -334,8 +343,8 @@ export function TranslatorScreen () {
 				autoCorrect={false}
 				placeholder={
 					direction === 'text-to-morse'
-						? 'Введите текст…'
-						: 'Введите код: · − / …'
+						? t('translator.placeholderText')
+						: t('translator.placeholderCode')
 				}
 				placeholderTextColor={colors.textTertiary}
 				accessibilityLabel={inputAccessibilityLabel}
@@ -351,9 +360,7 @@ export function TranslatorScreen () {
 
 			{direction === 'morse-to-text' ? (
 				<Text style={[styles.tip, { color: colors.textSecondary }]}>
-					Подсказка: точка «.» / «·», тире «-» / «—», пробел между
-					буквами, «/» между словами. Юникод-символы нормализуются
-					автоматически.
+					{t('translator.hint')}
 				</Text>
 			) : null}
 
@@ -361,7 +368,7 @@ export function TranslatorScreen () {
 				<Text
 					style={[styles.outputLabel, { color: colors.textTertiary }]}
 				>
-					Результат
+					{t('translator.result')}
 				</Text>
 				<Text
 					selectable
@@ -387,7 +394,7 @@ export function TranslatorScreen () {
 
 			<View style={styles.row}>
 				<AppButton
-					label={copied ? 'Скопировано' : 'Копировать'}
+					label={copied ? t('common.copied') : t('common.copy')}
 					variant="secondary"
 					disabled={!canCopy}
 					onPress={() => {
@@ -396,7 +403,7 @@ export function TranslatorScreen () {
 					style={styles.flex}
 				/>
 				<AppButton
-					label="Очистить"
+					label={t('transmit.clear')}
 					variant="ghost"
 					onPress={handleClear}
 					style={styles.flex}
@@ -404,13 +411,19 @@ export function TranslatorScreen () {
 			</View>
 
 			<View style={styles.modeRow}>
-				{OUTPUT_MODES.map((item) => {
+				{OUTPUT_MODE_IDS.map((item) => {
+					const itemLabel =
+						item.mode === 'audio'
+							? t('settings.sound')
+							: item.mode === 'vibration'
+								? t('settings.vibration')
+								: t('common.flashlight')
 					const selected = settings.outputMode === item.mode
 					return (
 						<Pressable
 							key={item.mode}
 							accessibilityRole="button"
-							accessibilityLabel={item.label}
+							accessibilityLabel={itemLabel}
 							accessibilityState={{ selected }}
 							onPress={() => updateSetting('outputMode', item.mode)}
 							style={[
@@ -440,7 +453,7 @@ export function TranslatorScreen () {
 									},
 								]}
 							>
-								{item.label}
+								{itemLabel}
 							</Text>
 						</Pressable>
 					)
@@ -449,14 +462,16 @@ export function TranslatorScreen () {
 
 			{settings.outputMode === 'flashlight' ? (
     <Text style={[styles.tip, { color: colors.textSecondary }]}>
-     После выдачи доступа к камере нажмите «Воспроизвести» ещё раз.
+     {t('translator.cameraHint')}
     </Text>
    ) : null}
 
 			{flashlightCapNote ? (
 				<Text style={[styles.tip, { color: colors.textSecondary }]}>
-					Фонарик ограничен {FLASHLIGHT_MAX_WPM} WPM при выбранной
-					скорости {settings.characterWpm}.
+					{t('translator.flashLimit', {
+						max: FLASHLIGHT_MAX_WPM,
+						wpm: settings.characterWpm,
+					})}
 				</Text>
 			) : null}
 
@@ -469,35 +484,35 @@ export function TranslatorScreen () {
 			<View style={styles.row}>
 				{playing ? (
 					<AppButton
-						label="Стоп"
+						label={t('common.stop')}
 						variant="secondary"
 						onPress={() => {
 							void handleStop()
 						}}
 						style={styles.flex}
-						accessibilityLabel="Остановить воспроизведение"
+						accessibilityLabel={t('translator.stop')}
 					/>
 				) : (
 					<AppButton
-						label="Воспроизвести"
+						label={t('translator.playShort')}
 						disabled={!canPlay}
 						onPress={() => {
 							void handlePlay()
 						}}
 						style={styles.flex}
-						accessibilityLabel="Воспроизвести сигнал Морзе"
+						accessibilityLabel={t('translator.play')}
 					/>
 				)}
 			</View>
 
 			<Pressable
 				accessibilityRole="button"
-				accessibilityLabel="Параметры сигнала"
+				accessibilityLabel={t('translator.signal')}
 				onPress={() => setParamsOpen((open) => !open)}
 				style={styles.paramsToggle}
 			>
 				<Text style={[styles.paramsTitle, { color: colors.textPrimary }]}>
-					Параметры сигнала
+					{t('translator.signal')}
 				</Text>
 				<Ionicons
 					name={paramsOpen ? 'chevron-up' : 'chevron-down'}
@@ -547,10 +562,10 @@ export function TranslatorScreen () {
 					</View>
 
 					<Text style={[styles.paramCaption, { color: colors.textTertiary }]}>
-						Интервал (Farnsworth)
+						{t('translator.farnsworth')}
 					</Text>
 					<Text style={[styles.paramCaption, { color: colors.textTertiary }]}>
-						{FARNSWORTH_HINT}
+						{t('settings.farnsworthHint')}
 					</Text>
 					<View style={styles.chipWrap}>
 						{RECEIVE_SPACING_OPTIONS.map((value) => {
@@ -587,7 +602,7 @@ export function TranslatorScreen () {
 
 					<View style={styles.paramRow}>
 						<Text style={{ color: colors.textSecondary }}>
-							Тон: {settings.toneFrequencyHz} Гц
+							{t('receive.tone', { hz: settings.toneFrequencyHz })}
 						</Text>
 						<View style={styles.stepRow}>
 							<AppButton
@@ -630,8 +645,8 @@ export function TranslatorScreen () {
 					<AppButton
 						label={
 							showBreakdown
-								? 'Скрыть разбор'
-								: 'Разбор по символам'
+								? t('translator.hideBreakdown')
+								: t('translator.breakdown')
 						}
 						variant="ghost"
 						onPress={() => setShowBreakdown((v) => !v)}
@@ -651,6 +666,10 @@ export function TranslatorScreen () {
 									<Text
 										accessibilityLabel={describeMorsePattern(
 											row.pattern,
+											{
+												dot: t('dot.word'),
+												dash: t('dash.word'),
+											},
 										)}
 										style={[
 											styles.breakdownPattern,

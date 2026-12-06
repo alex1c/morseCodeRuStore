@@ -19,16 +19,26 @@ import {
 } from '@/src/domain'
 import type { RootStackParamList } from '@/src/navigation/types'
 import { spacing, typography, useTheme } from '@/src/theme'
+import {
+	localizeLessonResultCopy,
+	localizedLessonTitle,
+	useOptionalI18n,
+} from '@/src/i18n'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LessonResult'>
 
 export function LessonResultScreen ({ navigation, route }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const runAfterAd = useRunAfterInterstitial()
 	const lesson = getLessonById(route.params.lessonId)
-	const resultCopy = buildLessonResultCopy({
+	const rawResultCopy = buildLessonResultCopy({
 		lessonId: route.params.lessonId,
 		passed: route.params.passed,
+		correct: route.params.correct,
+		total: route.params.total,
+	})
+	const resultCopy = localizeLessonResultCopy(rawResultCopy, t, {
 		correct: route.params.correct,
 		total: route.params.total,
 	})
@@ -65,7 +75,7 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 				{resultCopy.title}
 			</Text>
 			<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-				{lesson?.title}
+				{lesson ? localizedLessonTitle(lesson, locale) : t('nav.lesson')}
 			</Text>
 
 			<SurfaceCard style={styles.card}>
@@ -76,21 +86,23 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 					{route.params.accuracyPercent}%
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Порог прохождения: {LESSON_PASS_THRESHOLD_PERCENT}%
+					{t('lesson.passThreshold', {
+						value: LESSON_PASS_THRESHOLD_PERCENT,
+					})}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
 					{resultCopy.message}
 				</Text>
 				{weakChars ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Слабее всего: {weakChars}
+						{t('lesson.weakest', { symbols: weakChars })}
 					</Text>
 				) : null}
 			</SurfaceCard>
 
 			<View style={styles.actions}>
 				<AppButton
-					label="Повторить слабые символы"
+					label={t('lesson.retryWeak')}
 					variant="secondary"
 					onPress={() => {
 						runAfterAd('result_retry', () => {
@@ -99,7 +111,7 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label="Следующий урок"
+					label={t('lesson.next')}
 					onPress={() => {
 						runAfterAd('result_next_lesson', () => {
 							navigation.replace('Lesson')
@@ -107,7 +119,7 @@ export function LessonResultScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label="На главный экран"
+					label={t('common.home')}
 					variant="secondary"
 					onPress={() => {
 						runAfterAd('result_home', () => {

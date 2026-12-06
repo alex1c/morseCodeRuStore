@@ -59,11 +59,13 @@ import {
 } from '@/src/storage'
 import { wallTimeMs } from '@/src/utils/clock'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { localizedLessonTitle, useOptionalI18n } from '@/src/i18n'
 import type { SymbolStatsMap } from '@/src/types'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>
 
 export function HomeScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
 	const { markMainReached } = useAds()
@@ -83,15 +85,15 @@ export function HomeScreen ({ navigation }: Props) {
 		},
 		[navigation, runAfterAd],
 	)
-	const [lessonTitle, setLessonTitle] = useState('Урок 1')
+	const [lessonTitle, setLessonTitle] = useState(t('home.lessonFallback'))
 	const [knownCount, setKnownCount] = useState(0)
 	const [hasStarted, setHasStarted] = useState(false)
 	const [hasLessonResume, setHasLessonResume] = useState(false)
 	const [receiveSubtitle, setReceiveSubtitle] = useState(
-		'20 вопросов · 12 WPM',
+		t('home.receiveSubtitle', { length: '20', wpm: 12 }),
 	)
 	const [transmitSubtitle, setTransmitSubtitle] = useState(
-		'Тренировка ключа',
+		t('home.transmitFallback'),
 	)
 	const [weakPreview, setWeakPreview] = useState<string[]>([])
 	const [canTrainWeak, setCanTrainWeak] = useState(false)
@@ -129,7 +131,11 @@ export function HomeScreen ({ navigation }: Props) {
 						: preferences.selectedAlphabet === 'RU'
 							? 'RU'
 							: receive.alphabet
-				setLessonTitle(lesson?.title ?? 'Урок 1')
+				setLessonTitle(
+					lesson
+						? localizedLessonTitle(lesson, locale)
+						: t('home.lessonFallback'),
+				)
 				setKnownCount(progress.knownSymbolIds.length)
 				setHasStarted(progress.completedLessonIds.length > 0)
 				setHasLessonResume(Boolean(progress.lessonResume?.lessonId))
@@ -160,10 +166,16 @@ export function HomeScreen ({ navigation }: Props) {
 						? '∞'
 						: String(receive.sessionLength)
 				setReceiveSubtitle(
-					`Буквы, слова и группы · ${lengthLabel} · ${receive.characterWpm} WPM`,
+					t('home.receiveSubtitle', {
+						length: lengthLabel,
+						wpm: receive.characterWpm,
+					}),
 				)
 				setTransmitSubtitle(
-					`${transmit.sessionLength} символов · ${transmit.characterWpm} WPM`,
+					t('home.transmitSubtitle', {
+						count: transmit.sessionLength,
+						wpm: transmit.characterWpm,
+					}),
 				)
 				const enough = hasEnoughAdaptiveData(stats, alphabet)
 				setCanTrainWeak(enough)
@@ -250,7 +262,17 @@ export function HomeScreen ({ navigation }: Props) {
 	const todayKey = toLocalDateKey()
 	const weekStart = addLocalDays(todayKey, -localWeekdayIndex(todayKey))
 	const completedSet = new Set(dailyState?.completedDates ?? [])
-	const weekStrip = WEEKDAY_LABELS_RU.map((label, index) => {
+	const weekdayKeys = [
+		'weekday.mon',
+		'weekday.tue',
+		'weekday.wed',
+		'weekday.thu',
+		'weekday.fri',
+		'weekday.sat',
+		'weekday.sun',
+	] as const
+	const weekStrip = weekdayKeys.map((weekdayKey, index) => {
+		const label = t(weekdayKey)
 		const key = addLocalDays(weekStart, index)
 		const isFuture = key > todayKey
 		const done = completedSet.has(key)
@@ -261,18 +283,26 @@ export function HomeScreen ({ navigation }: Props) {
 			isToday: key === todayKey,
 		}
 	})
-	const streakLabel = `Серия: ${streak?.current ?? 0} дней`
+	const streakLabel = t('home.streak', { count: streak?.current ?? 0 })
 	const dailyItemCount = dailyPlan?.totalItems ?? 0
-	const dailyEstimate = dailyPlan?.estimateLabel ?? '≈ 5 минут'
+	const dailyEstimate =
+		dailyPlan?.estimateLabel === '≈ 2 минуты'
+			? t('daily.estimate2')
+			: dailyPlan?.estimateLabel === '≈ 3 минуты'
+				? t('daily.estimate3')
+				: t('daily.estimate5')
 	const dailyStatus = completedToday
-		? DAILY_STATUS_DONE_TODAY
-		: DAILY_STATUS_NOT_STARTED
+		? t('daily.doneToday')
+		: t('daily.notStarted')
 	const streakRiskMessage =
-		streak?.status === 'at-risk' ? STREAK_AT_RISK_MESSAGE : null
-	const learningCta = homeLearningCtaLabel({
-		completedLessonCount: hasStarted ? 1 : 0,
-		hasLessonResume,
-	})
+		streak?.status === 'at-risk' ? t('daily.streakRisk') : null
+	const learningCta =
+		homeLearningCtaLabel({
+			completedLessonCount: hasStarted ? 1 : 0,
+			hasLessonResume,
+		}) === 'Продолжить обучение'
+			? t('home.learning.continue')
+			: t('home.learning.start')
 
 	return (
 		<Screen
@@ -287,7 +317,7 @@ export function HomeScreen ({ navigation }: Props) {
 				<Text
 					style={[styles.tagline, { color: colors.textSecondary }]}
 				>
-					Научись принимать и передавать Морзе на слух
+					{t('home.tagline')}
 				</Text>
 			</View>
 
@@ -309,7 +339,7 @@ export function HomeScreen ({ navigation }: Props) {
 						{ color: colors.textSecondary },
 					]}
 				>
-					Изучено символов: {knownCount}. Короткие шаги: сначала знакомство, потом слух.
+					{t('home.knownLine', { count: knownCount })}
 				</Text>
 				<AppButton
 					label={learningCta}
@@ -326,7 +356,7 @@ export function HomeScreen ({ navigation }: Props) {
 						<Text
 							style={[styles.continueEyebrow, { color: colors.accent }]}
 						>
-							Сегодня выполнено
+							{t('home.doneToday')}
 						</Text>
 						<Text
 							style={[styles.continueTitle, { color: colors.textPrimary }]}
@@ -339,7 +369,7 @@ export function HomeScreen ({ navigation }: Props) {
 								{ color: colors.textSecondary },
 							]}
 						>
-							{dailyItemCount} заданий · {dailyEstimate} · {dailyStatus}
+							{t('home.tasks', { count: dailyItemCount, estimate: dailyEstimate })} · {dailyStatus}
 						</Text>
 						<Text
 							style={[
@@ -383,7 +413,7 @@ export function HomeScreen ({ navigation }: Props) {
 							))}
 						</View>
 						<AppButton
-							label="Повторить"
+							label={t('common.retry')}
 							onPress={startDaily}
 							style={styles.continueButton}
 						/>
@@ -393,12 +423,12 @@ export function HomeScreen ({ navigation }: Props) {
 						<Text
 							style={[styles.continueEyebrow, { color: colors.accent }]}
 						>
-							Тренировка дня
+							{t('home.daily')}
 						</Text>
 						<Text
 							style={[styles.continueTitle, { color: colors.textPrimary }]}
 						>
-							{dailyItemCount} заданий · {dailyEstimate}
+							{t('home.tasks', { count: dailyItemCount, estimate: dailyEstimate })}
 						</Text>
 						<Text
 							style={[
@@ -408,7 +438,7 @@ export function HomeScreen ({ navigation }: Props) {
 						>
 							{dailyStatus}
 							{' · '}
-							{dailyPlan?.mixSummary ?? 'Смешанная тренировка'}
+							{dailyPlan?.mixSummary ?? t('home.mixed')}
 						</Text>
 						{streakRiskMessage ? (
 							<Text
@@ -446,7 +476,7 @@ export function HomeScreen ({ navigation }: Props) {
 							))}
 						</View>
 						<AppButton
-							label="Начать"
+							label={t('common.start')}
 							onPress={startDaily}
 							style={styles.continueButton}
 						/>
@@ -459,7 +489,7 @@ export function HomeScreen ({ navigation }: Props) {
 				<Text
 					style={[styles.continueEyebrow, { color: colors.accent }]}
 				>
-					Быстрая тренировка
+					{t('quick.title')}
 				</Text>
 				<Text
 					style={[
@@ -467,10 +497,10 @@ export function HomeScreen ({ navigation }: Props) {
 						{ color: colors.textSecondary },
 					]}
 				>
-					Короткая сессия без курса — сразу к делу.
+					{t('home.quickHint')}
 				</Text>
 				<AppButton
-					label="Начать"
+					label={t('common.start')}
 					variant="secondary"
 					onPress={() => navigation.navigate('QuickPractice')}
 					style={styles.continueButton}
@@ -479,16 +509,16 @@ export function HomeScreen ({ navigation }: Props) {
 
 			{/* 4. Receive / Transmit */}
 			<Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-				Основные режимы
+				{t('home.modes')}
 			</Text>
 			<View style={styles.modeGrid}>
 				<ModeCard
-					title="Приём на слух"
+					title={t('nav.receive')}
 					subtitle={receiveSubtitle}
 					onPress={() => navigation.navigate('Receive')}
 				/>
 				<ModeCard
-					title="Передача"
+					title={t('nav.transmit')}
 					subtitle={transmitSubtitle}
 					onPress={() => navigation.navigate('Transmit')}
 				/>
@@ -500,7 +530,7 @@ export function HomeScreen ({ navigation }: Props) {
 					<Text
 						style={[styles.continueEyebrow, { color: colors.accent }]}
 					>
-						Нужно повторить
+						{t('home.needRepeat')}
 					</Text>
 					<Text
 						style={[styles.continueTitle, { color: colors.textPrimary }]}
@@ -508,7 +538,7 @@ export function HomeScreen ({ navigation }: Props) {
 						{weakPreview.join(' · ')}
 					</Text>
 					<AppButton
-						label="Тренировать слабые"
+						label={t('errors.train')}
 						onPress={startWeakHome}
 						style={styles.continueButton}
 					/>
@@ -523,35 +553,35 @@ export function HomeScreen ({ navigation }: Props) {
 					{ color: colors.textSecondary },
 				]}
 			>
-				Ещё
+				{t('home.more')}
 			</Text>
 			<SurfaceCard style={styles.secondaryCard}>
 				<SecondaryLink
-					label="Мои ошибки"
+					label={t('nav.errors')}
 					onPress={() => goCalm('Errors')}
 				/>
 				<SecondaryLink
-					label="Курс"
+					label={t('nav.course')}
 					onPress={() => goCalm('Course')}
 				/>
 				<SecondaryLink
-					label="Статистика"
+					label={t('nav.stats')}
 					onPress={() => goCalm('Stats')}
 				/>
 				<SecondaryLink
-					label="Переводчик"
+					label={t('nav.translator')}
 					onPress={() => goCalm('Translator')}
 				/>
 				<SecondaryLink
-					label="Справочник"
+					label={t('nav.reference')}
 					onPress={() => goCalm('Reference')}
 				/>
 				<SecondaryLink
-					label="Обучение"
+					label={t('nav.learning')}
 					onPress={() => goCalm('Learning')}
 				/>
 				<SecondaryLink
-					label="Настройки"
+					label={t('nav.settings')}
 					onPress={() => goCalm('Settings')}
 				/>
 			</SurfaceCard>

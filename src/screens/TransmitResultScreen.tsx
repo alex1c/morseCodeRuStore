@@ -17,21 +17,20 @@ import {
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import { BannerAdSlot, useRunAfterInterstitial } from '@/src/ads'
-import {
-	getSymbolById,
-	timingSummaryLabelRu,
-} from '@/src/domain'
+import { getSymbolById } from '@/src/domain'
 import {
 	buildTransmitErrorFocusPool,
 } from '@/src/features/transmit'
 import type { RootStackParamList } from '@/src/navigation/types'
 import { getLearningProgress } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 import { wallTimeMs } from '@/src/utils/clock'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TransmitResult'>
 
 export function TransmitResultScreen ({ navigation, route }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const runAfterAd = useRunAfterInterstitial()
 	const { result, settings, symbolPool } = route.params
@@ -91,24 +90,32 @@ export function TransmitResultScreen ({ navigation, route }: Props) {
 	return (
 		<Screen footer={<BannerAdSlot placement="transmit_result" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Передача завершена
+				{t('result.transmitDone')}
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.score, { color: colors.textPrimary }]}>
-					{result.correct} / {result.total} правильно
+					{t('result.transmitCorrect', {
+						correct: result.correct,
+						total: result.total,
+					})}
 				</Text>
 				<Text style={[styles.percent, { color: colors.primary }]}>
 					{result.accuracyPercent}%
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Ритм: {timingSummaryLabelRu(result.timingSummary)}
+					{t('result.rhythm', {
+						value:
+							result.timingSummary === 'good'
+								? t('transmit.good')
+								: t('transmit.practice'),
+					})}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Подсказки: {result.hintsUsed}
+					{t('result.hints', { value: result.hintsUsed })}
 				</Text>
 				{errors ? (
 					<Text style={[styles.meta, { color: colors.textSecondary }]}>
-						Сложнее всего:{'\n'}
+						{t('result.hardest')}{'\n'}
 						{errors}
 					</Text>
 				) : null}
@@ -116,7 +123,7 @@ export function TransmitResultScreen ({ navigation, route }: Props) {
 
 			<View style={styles.actions}>
 				<AppButton
-					label="Ещё раз"
+					label={t('result.again')}
 					onPress={() => {
 						runAfterAd('result_retry', () => {
 							navigation.replace('TransmitSession', {
@@ -129,7 +136,7 @@ export function TransmitResultScreen ({ navigation, route }: Props) {
 				/>
 				{result.errorCounts.length > 0 ? (
 					<AppButton
-						label="Тренировать ошибки"
+						label={t('transmit.trainErrors')}
 						variant="secondary"
 						onPress={() => {
 							runAfterAd('result_retry', () => {
@@ -139,7 +146,7 @@ export function TransmitResultScreen ({ navigation, route }: Props) {
 					/>
 				) : null}
 				<AppButton
-					label="Изменить настройки"
+					label={t('receive.changeSettings')}
 					variant="secondary"
 					onPress={() => {
 						runAfterAd('result_mode_switch', () => {
@@ -148,7 +155,7 @@ export function TransmitResultScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label="На главный экран"
+					label={t('common.home')}
 					variant="secondary"
 					onPress={() => {
 						runAfterAd('result_home', () => {

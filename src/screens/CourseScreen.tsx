@@ -14,11 +14,17 @@ import {
 import type { RootStackParamList } from '@/src/navigation/types'
 import { getLearningProgress, saveLearningProgress } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
+import {
+	localizedLessonGroup,
+	localizedLessonTitle,
+	useOptionalI18n,
+} from '@/src/i18n'
 import { useAppBootstrap } from '@/src/features/bootstrap/AppBootstrap'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Course'>
 
 export function CourseScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
 	const [courseId, setCourseId] = useState<CourseId>('ru-main')
@@ -53,14 +59,14 @@ export function CourseScreen ({ navigation }: Props) {
 	return (
 		<Screen footer={<BannerAdSlot placement="course" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Курс обучения
+				{t('course.pageTitle')}
 			</Text>
 			<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-				Постепенное добавление: буквы → группы и слова → цифры.
+				{t('course.pageSubtitle')}
 			</Text>
 			<View style={styles.switcher}>
 				<AppButton
-					label="Русский"
+					label={t('alphabet.russian')}
 					variant={courseId === 'ru-main' ? 'primary' : 'secondary'}
 					onPress={() => {
 						void chooseCurrentCourse('ru-main')
@@ -69,7 +75,7 @@ export function CourseScreen ({ navigation }: Props) {
 					style={styles.switchButton}
 				/>
 				<AppButton
-					label="Международная"
+					label={t('settings.alphabet.latin')}
 					variant={courseId === 'latin-main' ? 'primary' : 'secondary'}
 					onPress={() => {
 						void chooseCurrentCourse('latin-main')
@@ -79,7 +85,7 @@ export function CourseScreen ({ navigation }: Props) {
 				/>
 			</View>
 			<AppButton
-				label="Визуальная азбука"
+				label={t('course.visual')}
 				variant="secondary"
 				onPress={() => navigation.navigate('Reference')}
 			/>
@@ -89,34 +95,34 @@ export function CourseScreen ({ navigation }: Props) {
 					const isDone = completed.includes(lesson.id)
 					const isUnlocked = unlocked.includes(lesson.id) || isDone
 					const status = isDone
-						? 'Завершён'
+						? t('course.done')
 						: isUnlocked
-							? 'Доступен'
-							: 'Закрыт'
+							? t('course.available')
+							: t('course.locked')
 					const newChars = lesson.newSymbolIds
 						.map((id) => getSymbolById(id)?.character ?? '?')
 						.join(' ')
 					return (
 						<SurfaceCard key={lesson.id} style={styles.lessonCard}>
 							<Text style={[styles.lessonTitle, { color: colors.textPrimary }]}>
-								{lesson.title}
+								{localizedLessonTitle(lesson, locale)}
 							</Text>
 							<Text style={[styles.meta, { color: colors.textSecondary }]}>
-								Раздел: {lesson.group}
+								{t('course.section', { group: localizedLessonGroup(lesson.group, locale) })}
 							</Text>
 							<Text style={[styles.meta, { color: colors.textSecondary }]}>
-								Новые символы: {newChars}
+								{t('course.newSymbols', { symbols: newChars })}
 							</Text>
 							<Text style={[styles.meta, { color: colors.textSecondary }]}>
-								Статус: {status}
+								{t('course.status', { status })}
 							</Text>
 							{bestScore[lesson.id] != null ? (
 								<Text style={[styles.meta, { color: colors.textSecondary }]}>
-									Лучший результат: {bestScore[lesson.id]}%
+									{t('course.best', { score: bestScore[lesson.id] })}
 								</Text>
 							) : null}
 							<AppButton
-								label={isDone ? 'Пройти снова' : 'Открыть урок'}
+								label={isDone ? t('course.again') : t('course.open')}
 								disabled={!isUnlocked}
 								onPress={async () => {
 									const progress = await getLearningProgress()

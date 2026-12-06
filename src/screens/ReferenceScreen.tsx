@@ -43,22 +43,22 @@ import {
 } from '@/src/types'
 import { getVisualMnemonicBySymbolId } from '@/src/domain/visual-mnemonic'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { localizePlaybackError, useOptionalI18n } from '@/src/i18n'
 
-const SECTION_TABS: { id: ReferenceSection; label: string }[] = [
-	{ id: 'RU', label: 'Русский' },
-	{ id: 'LATIN', label: 'Международная' },
-	{ id: 'digits', label: 'Цифры' },
-	{ id: 'punctuation', label: 'Знаки' },
+const SECTION_TAB_IDS: ReferenceSection[] = [
+	'RU',
+	'LATIN',
+	'digits',
+	'punctuation',
 ]
 
-const OUTPUT_MODES: {
+const OUTPUT_MODE_IDS: {
 	mode: MorseOutputMode
-	label: string
 	icon: keyof typeof Ionicons.glyphMap
 }[] = [
-	{ mode: 'audio', label: 'Звук', icon: 'volume-high' },
-	{ mode: 'vibration', label: 'Вибрация', icon: 'phone-portrait' },
-	{ mode: 'flashlight', label: 'Фонарик', icon: 'flashlight' },
+	{ mode: 'audio', icon: 'volume-high' },
+	{ mode: 'vibration', icon: 'phone-portrait' },
+	{ mode: 'flashlight', icon: 'flashlight' },
 ]
 
 function sectionFromPreferences (
@@ -79,6 +79,7 @@ function isLetterSection (section: ReferenceSection): boolean {
 }
 
 export function ReferenceScreen () {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
 	const output = getSharedMorseOutputController()
@@ -197,7 +198,7 @@ export function ReferenceScreen () {
 			},
 		})
 		if (!result.ok) {
-			setPlayError(result.error)
+			setPlayError(localizePlaybackError(result.error, t))
 			setPlaying(false)
 		}
 	}
@@ -210,15 +211,25 @@ export function ReferenceScreen () {
 	return (
 		<Screen footer={<BannerAdSlot placement="reference" />} includeBottomSafeArea={false} contentStyle={styles.content}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Справочник
+				{t('reference.title')}
 			</Text>
 			<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-				Слушайте, смотрите мнемоники и ищите символы. Статистика обучения
-				не меняется.
+				{t('reference.subtitle')}
 			</Text>
 
 			<View style={styles.sectionWrap}>
-				{SECTION_TABS.map((tab) => {
+				{SECTION_TAB_IDS.map((tabId) => {
+					const tab = {
+						id: tabId,
+						label:
+							tabId === 'RU'
+								? t('alphabet.russian')
+								: tabId === 'LATIN'
+									? t('settings.alphabet.latin')
+									: tabId === 'digits'
+										? t('group.digits')
+										: t('group.punct'),
+					}
 					const selectedTab = section === tab.id
 					return (
 						<Pressable
@@ -256,10 +267,10 @@ export function ReferenceScreen () {
 			<TextInput
 				value={query}
 				onChangeText={setQuery}
-				placeholder="Найти символ"
+				placeholder={t('reference.searchA11y')}
 				placeholderTextColor={colors.textTertiary}
 				autoCorrect={false}
-				accessibilityLabel="Найти символ"
+				accessibilityLabel={t('reference.searchA11y')}
 				style={[
 					styles.search,
 					{
@@ -273,10 +284,10 @@ export function ReferenceScreen () {
 			{symbols.length === 0 ? (
 				<SurfaceCard style={styles.emptyCard}>
 					<Text style={{ color: colors.textSecondary }}>
-						Ничего не найдено
+						{t('reference.empty')}
 					</Text>
 					<AppButton
-						label="Очистить поиск"
+						label={t('reference.clearSearch')}
 						variant="secondary"
 						onPress={() => setQuery('')}
 					/>
@@ -331,13 +342,15 @@ export function ReferenceScreen () {
 												{ color: colors.textSecondary },
 											]}
 										>
-											{available ? 'изучен' : 'позже'}
+											{available ? t('reference.known') : t('reference.later')}
 										</Text>
 									) : null}
 								</Pressable>
 								<Pressable
 									accessibilityRole="button"
-									accessibilityLabel={`Воспроизвести ${symbol.character}`}
+									accessibilityLabel={t('reference.playOne', {
+										symbol: symbol.character,
+									})}
 									onPress={() => {
 										void handlePlaySymbol(symbol)
 									}}
@@ -356,13 +369,19 @@ export function ReferenceScreen () {
 			)}
 
 			<View style={styles.modeRow}>
-				{OUTPUT_MODES.map((item) => {
+				{OUTPUT_MODE_IDS.map((item) => {
+					const itemLabel =
+						item.mode === 'audio'
+							? t('settings.sound')
+							: item.mode === 'vibration'
+								? t('settings.vibration')
+								: t('common.flashlight')
 					const selectedMode = settings.outputMode === item.mode
 					return (
 						<Pressable
 							key={item.mode}
 							accessibilityRole="button"
-							accessibilityLabel={item.label}
+							accessibilityLabel={itemLabel}
 							accessibilityState={{ selected: selectedMode }}
 							onPress={() =>
 								void persistTools({
@@ -397,7 +416,7 @@ export function ReferenceScreen () {
 									...typography.caption,
 								}}
 							>
-								{item.label}
+								{itemLabel}
 							</Text>
 						</Pressable>
 					)
@@ -406,7 +425,7 @@ export function ReferenceScreen () {
 
 			{flashlightCapNote ? (
 				<Text style={[styles.hint, { color: colors.textSecondary }]}>
-					Фонарик ограничен {FLASHLIGHT_MAX_WPM} WPM.
+					{t('reference.flashLimit', { wpm: FLASHLIGHT_MAX_WPM })}
 				</Text>
 			) : null}
 
@@ -418,7 +437,7 @@ export function ReferenceScreen () {
 
 			{playing ? (
 				<AppButton
-					label="Стоп"
+					label={t('common.stop')}
 					variant="secondary"
 					onPress={() => {
 						void handleStop()
@@ -433,8 +452,7 @@ export function ReferenceScreen () {
 					</Text>
 					{isLetterSection(section) && !isAvailable(selected) ? (
 						<Text style={{ color: colors.textSecondary }}>
-							Символ ещё не изучен в курсе — воспроизведение
-							доступно, прогресс не меняется.
+							{t('reference.notLearned')}
 						</Text>
 					) : null}
 					{hasMnemonic || isLetterSection(section) ? (
@@ -443,31 +461,30 @@ export function ReferenceScreen () {
 					{/* Ё shares the same Morse signal as Е — say so explicitly. */}
 					{selected.id === 'ru-yo' ? (
 						<Text style={{ color: colors.textSecondary }}>
-							В Морзе используется тот же сигнал, что у Е.
+							{t('reference.yoNote')}
 						</Text>
 					) : null}
 					{/* Ъ often falls back to the basic card; note shared-pattern context. */}
 					{selected.id === 'ru-hard' ? (
 						<Text style={{ color: colors.textSecondary }}>
-							Отдельный образ может отсутствовать — смотрите код
-							и эквивалент, если есть.
+							{t('reference.hardNote')}
 						</Text>
 					) : null}
 					{equivalent ? (
 						<Text style={{ color: colors.textSecondary }}>
-							Эквивалент:{' '}
-							{equivalent.family === 'RU' ? 'рус.' : 'лат.'}{' '}
+							{t('reference.equivalent', { value: '' })}{' '}
+							{equivalent.family === 'RU' ? t('reference.ruShort') : t('reference.latinShort')}{' '}
 							{equivalent.character} (
 							{sequenceToPattern(equivalent.code)})
 						</Text>
 					) : null}
 					<AppButton
-						label={playing ? 'Играет…' : 'Воспроизвести символ'}
+						label={playing ? t('common.playing') : t('reference.playSymbol')}
 						disabled={playing}
 						onPress={() => {
 							void handlePlaySymbol(selected)
 						}}
-						accessibilityLabel="Воспроизвести выбранный символ"
+						accessibilityLabel={t('reference.playSelected')}
 					/>
 				</SurfaceCard>
 			) : null}

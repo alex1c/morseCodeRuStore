@@ -15,10 +15,12 @@ import {
 } from '@/src/analytics'
 import type { RootStackParamList } from '@/src/navigation/types'
 import {
+	defaultAlphabetForNewUser,
 	saveSelectedAlphabet,
 	updateUserPreferences,
 } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 import type { SelectedAlphabet } from '@/src/types'
 import { useAds } from '@/src/ads'
 import { useAppBootstrap } from '@/src/features/bootstrap/AppBootstrap'
@@ -27,41 +29,35 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Onboarding'>
 
 type OnboardingStep = 0 | 1 | 2
 
-const OPTIONS: {
-	value: SelectedAlphabet
-	title: string
-	subtitle: string
-}[] = [
-	{
-		value: 'RU',
-		title: 'Русская азбука Морзе',
-		subtitle: 'Кириллица для приёма и передачи',
-	},
-	{
-		value: 'LATIN',
-		title: 'Международная азбука Морзе',
-		subtitle: 'Латинский алфавит (ITU)',
-	},
-	{
-		value: 'BOTH',
-		title: 'Обе',
-		subtitle: 'Русская и международная вместе',
-	},
-]
-
-const INTRO_BULLETS = [
-	'Пошаговые уроки с постепенным уходом от визуальных подсказок',
-	'Приём на слух — основной навык',
-	'Передача — ритм и ключ',
-	'Адаптация под ваши ошибки',
-]
+const OPTION_VALUES: SelectedAlphabet[] = ['RU', 'LATIN', 'BOTH']
+const INTRO_BULLET_KEYS = [
+	'onboarding.bullet.lessons',
+	'onboarding.bullet.receive',
+	'onboarding.bullet.transmit',
+	'onboarding.bullet.errors',
+] as const
 
 export function OnboardingScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { refreshPreferences } = useAppBootstrap()
 	const { setOnboarding } = useAds()
 	const [step, setStep] = useState<OnboardingStep>(0)
-	const [selected, setSelected] = useState<SelectedAlphabet>('RU')
+	const [selected, setSelected] = useState<SelectedAlphabet>(() =>
+		defaultAlphabetForNewUser(),
+	)
+	const optionTitle = (value: SelectedAlphabet) =>
+		value === 'RU'
+			? t('onboarding.alphabet.ru')
+			: value === 'LATIN'
+				? t('onboarding.alphabet.latin')
+				: t('onboarding.alphabet.both')
+	const optionHint = (value: SelectedAlphabet) =>
+		value === 'RU'
+			? t('onboarding.alphabet.ruHint')
+			: value === 'LATIN'
+				? t('onboarding.alphabet.latinHint')
+				: t('onboarding.alphabet.bothHint')
 	const [saving, setSaving] = useState(false)
 
 	useEffect(() => {
@@ -135,30 +131,30 @@ export function OnboardingScreen ({ navigation }: Props) {
 		return (
 			<Screen>
 				<Text style={[styles.title, { color: colors.textPrimary }]}>
-					Научитесь понимать Морзе на слух
+					{t('onboarding.title')}
 				</Text>
 				<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-					Короткий путь от первых букв до уверенного приёма.
+					{t('onboarding.subtitle')}
 				</Text>
 
 				<SurfaceCard style={styles.bulletsCard}>
-					{INTRO_BULLETS.map((item) => (
+					{INTRO_BULLET_KEYS.map((key) => (
 						<Text
-							key={item}
+							key={key}
 							style={[styles.bullet, { color: colors.textPrimary }]}
 						>
-							• {item}
+							• {t(key)}
 						</Text>
 					))}
 				</SurfaceCard>
 
 				<AppButton
-					label="Далее"
+					label={t('common.next')}
 					onPress={() => setStep(1)}
 					style={styles.primary}
 				/>
 				<AppButton
-					label={saving ? 'Сохранение…' : 'На главный экран'}
+					label={saving ? t('common.saving') : t('common.home')}
 					variant="ghost"
 					disabled={saving}
 					onPress={() => {
@@ -174,23 +170,23 @@ export function OnboardingScreen ({ navigation }: Props) {
 		return (
 			<Screen>
 				<Text style={[styles.title, { color: colors.textPrimary }]}>
-					Что хотите изучать?
+					{t('onboarding.chooseTitle')}
 				</Text>
 				<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-					Выбор можно изменить позже в настройках.
+					{t('onboarding.chooseHint')}
 				</Text>
 
 				<View style={styles.options}>
-					{OPTIONS.map((option) => {
-						const isActive = selected === option.value
+					{OPTION_VALUES.map((value) => {
+						const isActive = selected === value
 						return (
 							<AppButton
-								key={option.value}
-								label={option.title}
+								key={value}
+								label={optionTitle(value)}
 								variant={isActive ? 'primary' : 'secondary'}
-								onPress={() => setSelected(option.value)}
+								onPress={() => setSelected(value)}
 								style={styles.optionButton}
-								accessibilityLabel={`${option.title}. ${option.subtitle}`}
+								accessibilityLabel={`${optionTitle(value)}. ${optionHint(value)}`}
 							/>
 						)
 					})}
@@ -203,17 +199,17 @@ export function OnboardingScreen ({ navigation }: Props) {
 							...typography.caption,
 						}}
 					>
-						{OPTIONS.find((item) => item.value === selected)?.subtitle}
+						{optionHint(selected)}
 					</Text>
 				</SurfaceCard>
 
 				<AppButton
-					label="Далее"
+					label={t('common.next')}
 					onPress={() => setStep(2)}
 					style={styles.primary}
 				/>
 				<AppButton
-					label="Назад"
+					label={t('common.back')}
 					variant="ghost"
 					onPress={() => setStep(0)}
 					style={styles.secondary}
@@ -225,15 +221,14 @@ export function OnboardingScreen ({ navigation }: Props) {
 	return (
 		<Screen>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Как будем учиться
+				{t('onboarding.methodTitle')}
 			</Text>
 			<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-				Сначала познакомимся с символом, затем постепенно уберём
-				визуальные подсказки — основной навык формируется на слух.
+				{t('onboarding.methodBody')}
 			</Text>
 
 			<AppButton
-				label={saving ? 'Сохранение…' : 'Начать первый урок'}
+				label={saving ? t('common.saving') : t('onboarding.startLesson')}
 				disabled={saving}
 				onPress={() => {
 					void finishOnboarding({ goToLesson: true })
@@ -241,7 +236,7 @@ export function OnboardingScreen ({ navigation }: Props) {
 				style={styles.primary}
 			/>
 			<AppButton
-				label={saving ? 'Сохранение…' : 'На главный экран'}
+				label={saving ? t('common.saving') : t('common.home')}
 				variant="secondary"
 				disabled={saving}
 				onPress={() => {
@@ -250,7 +245,7 @@ export function OnboardingScreen ({ navigation }: Props) {
 				style={styles.secondary}
 			/>
 			<AppButton
-				label="Назад"
+				label={t('common.back')}
 				variant="ghost"
 				disabled={saving}
 				onPress={() => setStep(1)}

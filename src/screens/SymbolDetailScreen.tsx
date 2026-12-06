@@ -31,24 +31,32 @@ import {
 } from '@/src/storage'
 import { wallTimeMs } from '@/src/utils/clock'
 import { spacing, typography, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 import type { SymbolStats } from '@/src/types'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SymbolDetail'>
 
-function formatDays (days: number | null): string {
+function formatDays (
+	days: number | null,
+	t: (
+		key: 'symbol.never' | 'symbol.today' | 'symbol.yesterday' | 'symbol.daysAgo',
+		params?: { count: number },
+	) => string,
+): string {
 	if (days == null) {
-		return 'ещё не было'
+		return t('symbol.never')
 	}
 	if (days < 1) {
-		return 'сегодня'
+		return t('symbol.today')
 	}
 	if (days < 2) {
-		return 'вчера'
+		return t('symbol.yesterday')
 	}
-	return `${Math.floor(days)} дн. назад`
+	return t('symbol.daysAgo', { count: Math.floor(days) })
 }
 
 export function SymbolDetailScreen ({ navigation, route }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { symbolId, alphabet } = route.params
 	const [stats, setStats] = useState<SymbolStats | undefined>()
@@ -101,7 +109,7 @@ export function SymbolDetailScreen ({ navigation, route }: Props) {
 	if (!symbol) {
 		return (
 			<Screen footer={<BannerAdSlot placement="symbol_detail" />} includeBottomSafeArea={false}>
-				<Text style={{ color: colors.danger }}>Символ не найден.</Text>
+				<Text style={{ color: colors.danger }}>{t('symbol.missing')}</Text>
 			</Screen>
 		)
 	}
@@ -139,35 +147,58 @@ export function SymbolDetailScreen ({ navigation, route }: Props) {
 			</Text>
 			<Text
 				style={[styles.pattern, { color: colors.textSecondary }]}
-				accessibilityLabel={`Код Морзе: ${symbol.code
-					.map((el) => (el === 'dot' ? 'точка' : 'тире'))
-					.join(' ')}`}
+				accessibilityLabel={t('symbol.morseA11y', {
+					symbol: symbol.character,
+					code: symbol.code
+						.map((el) => (el === 'dot' ? t('dot.word') : t('dash.word')))
+						.join(' '),
+				})}
 			>
 				{sequenceToPattern(symbol.code)}
 			</Text>
 
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Точность: {Math.round(mastery.accuracyPercent)}%
+					{t('symbol.accuracy', {
+						value: Math.round(mastery.accuracyPercent),
+					})}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Попыток: {mastery.attempts}
+					{t('symbol.attempts', { value: mastery.attempts })}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Средний ответ:{' '}
-					{mastery.stats.averageResponseTimeMs > 0
-						? `${(mastery.stats.averageResponseTimeMs / 1000).toFixed(1)} с`
-						: '—'}
+					{t('symbol.avg', {
+						value:
+							mastery.stats.averageResponseTimeMs > 0
+								? t('symbol.response', {
+									value: (mastery.stats.averageResponseTimeMs / 1000).toFixed(1),
+								})
+								: '—',
+					})}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
-					Последняя практика: {formatDays(mastery.daysSincePractice)}
+					{t('symbol.last', {
+						value: formatDays(mastery.daysSincePractice, t),
+					})}
 				</Text>
 				{mastery.reasons.map((reason) => (
 					<Text
 						key={reason.kind}
 						style={[styles.reason, { color: colors.textPrimary }]}
 					>
-						• {reason.message}
+						• {reason.kind === 'insufficientData'
+							? t('mastery.few')
+							: reason.kind === 'lowAccuracy'
+								? t('mastery.accuracy', {
+									value: Math.round(mastery.accuracyPercent),
+								})
+								: reason.kind === 'confusion'
+									? t('mastery.confused', {
+										count: mastery.topConfusion?.count ?? 0,
+									})
+									: reason.kind === 'slowResponse'
+										? t('mastery.slow')
+										: t('mastery.overdue')}
 					</Text>
 				))}
 			</SurfaceCard>
@@ -175,7 +206,7 @@ export function SymbolDetailScreen ({ navigation, route }: Props) {
 			{confusionLines.length > 0 ? (
 				<SurfaceCard style={styles.card}>
 					<Text style={[styles.section, { color: colors.textSecondary }]}>
-						Чаще всего вместо {symbol.character}:
+						{t('symbol.confusions', { symbol: symbol.character })}
 					</Text>
 					{confusionLines.map(([id, count]) => (
 						<Text
@@ -190,7 +221,7 @@ export function SymbolDetailScreen ({ navigation, route }: Props) {
 
 			<View style={styles.actions}>
 				<AppButton
-					label="Прослушать"
+					label={t('common.play')}
 					onPress={() => {
 						void playbackRef.current.playSymbol(symbolId, {
 							characterWpm: prefs.characterWpm,
@@ -200,12 +231,12 @@ export function SymbolDetailScreen ({ navigation, route }: Props) {
 					}}
 				/>
 				<AppButton
-					label={`Тренировать ${symbol.character}`}
+					label={t('symbol.train', { symbol: symbol.character })}
 					onPress={trainFocused}
 				/>
 				{mnemonic ? (
 					<AppButton
-						label="Визуальная подсказка"
+						label={t('symbol.hint')}
 						variant="secondary"
 						onPress={() => setShowMnemonic((prev) => !prev)}
 					/>

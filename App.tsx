@@ -18,6 +18,7 @@ import {
 } from '@/src/features/bootstrap/AppBootstrap'
 import { TorchHost } from '@/src/features/morseOutput'
 import { RootNavigator } from '@/src/navigation'
+import { I18nProvider } from '@/src/i18n'
 import { ThemeProvider } from '@/src/theme'
 import { bootstrapRustoreAdsConsent } from '@/src/privacy/rustore-ads-consent'
 import {
@@ -85,9 +86,11 @@ export default function App () {
 	return (
 		<SafeAreaProvider>
 			<AdsProvider>
-				<AppBootstrapProvider>
-					<AppShell />
-				</AppBootstrapProvider>
+				<I18nProvider>
+					<AppBootstrapProvider>
+						<AppShell />
+					</AppBootstrapProvider>
+				</I18nProvider>
 			</AdsProvider>
 		</SafeAreaProvider>
 	)

@@ -26,6 +26,11 @@ import { BannerAdSlot } from '@/src/ads'
 import { getSharedMorseOutputController } from '@/src/features/morseOutput'
 import type { RootStackParamList } from '@/src/navigation/types'
 import { spacing, typography, useTheme } from '@/src/theme'
+import {
+	localizedLearningTopics,
+	localizePlaybackError,
+	useOptionalI18n,
+} from '@/src/i18n'
 
 type Nav = NativeStackNavigationProp<RootStackParamList>
 
@@ -56,6 +61,7 @@ function TopicDemo ({
 	onPlayFarnsworth: (multiplier: number) => void
 	onStop: () => void
 }) {
+	const { t } = useOptionalI18n()
 	const { colors } = useTheme()
 
 	if (!topic.demo) {
@@ -67,11 +73,11 @@ function TopicDemo ({
 		return (
 			<View style={styles.demoBlock}>
 				<Text style={[styles.demoHint, { color: colors.textSecondary }]}>
-					Пример: буква {symbol?.character ?? 'А'}
+					{t('learning.example', { symbol: symbol?.character ?? 'А' })}
 				</Text>
 				<View style={styles.demoRow}>
 					<AppButton
-						label={playing ? 'Стоп' : 'Прослушать пример'}
+						label={playing ? t('common.stop') : t('guide.what.action')}
 						variant={playing ? 'secondary' : 'primary'}
 						onPress={playing ? onStop : onPlayExample}
 						style={styles.demoButton}
@@ -86,7 +92,7 @@ function TopicDemo ({
 		return (
 			<View style={styles.demoBlock}>
 				<Text style={[styles.demoHint, { color: colors.textSecondary }]}>
-					Одна буква ({symbol?.character ?? 'А'}) на разной скорости
+					{t('learning.wpmDemo', { symbol: symbol?.character ?? 'А' })}
 				</Text>
 				<View style={styles.demoRow}>
 					{WPM_STEPS.map((wpm) => (
@@ -102,7 +108,7 @@ function TopicDemo ({
 				</View>
 				{playing ? (
 					<AppButton
-						label="Стоп"
+						label={t('common.stop')}
 						variant="ghost"
 						onPress={onStop}
 						style={styles.stopLink}
@@ -116,18 +122,18 @@ function TopicDemo ({
 		return (
 			<View style={styles.demoBlock}>
 				<Text style={[styles.demoHint, { color: colors.textSecondary }]}>
-					Слово «АН» — та же скорость буквы, разные интервалы
+					{t('learning.farnsworthDemo')}
 				</Text>
 				<View style={styles.demoRow}>
 					<AppButton
-						label="Обычные интервалы"
+						label={t('learning.gapsNormal')}
 						variant="secondary"
 						onPress={() => onPlayFarnsworth(1)}
 						disabled={playing}
 						style={styles.demoButton}
 					/>
 					<AppButton
-						label="Интервалы ×2"
+						label={t('learning.gapsDouble')}
 						variant="secondary"
 						onPress={() => onPlayFarnsworth(2)}
 						disabled={playing}
@@ -136,7 +142,7 @@ function TopicDemo ({
 				</View>
 				{playing ? (
 					<AppButton
-						label="Стоп"
+						label={t('common.stop')}
 						variant="ghost"
 						onPress={onStop}
 						style={styles.stopLink}
@@ -150,9 +156,7 @@ function TopicDemo ({
 	return (
 		<View style={styles.demoBlock}>
 			<Text style={[styles.demoHint, { color: colors.textSecondary }]}>
-				Стартовая подсказка: образ помогает запомнить ритм. Можно
-				мягко «запомнить образ» — основной навык всё равно формируется
-				на слух.
+				{t('learning.mnemonicHint')}
 			</Text>
 			<View style={styles.mnemonicRow}>
 				{LEARNING_DEMO_SYMBOL_IDS.mnemonic.map((symbolId) => (
@@ -166,6 +170,7 @@ function TopicDemo ({
 }
 
 export function LearningScreen () {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const navigation = useNavigation<Nav>()
 	const output = getSharedMorseOutputController()
@@ -212,7 +217,7 @@ export function LearningScreen () {
 			},
 		})
 		if (!result.ok) {
-			setPlayError(result.error)
+			setPlayError(localizePlaybackError(result.error, t))
 			setPlaying(false)
 		}
 	}
@@ -220,7 +225,7 @@ export function LearningScreen () {
 	const handlePlayExample = () => {
 		const symbol = getSymbolById(LEARNING_DEMO_SYMBOL_IDS.morseExample)
 		if (!symbol) {
-			setPlayError('Символ для примера не найден.')
+			setPlayError(t('learning.missingExample'))
 			return
 		}
 		void runPlay({
@@ -237,7 +242,7 @@ export function LearningScreen () {
 	const handlePlayWpm = (wpm: number) => {
 		const symbol = getSymbolById(LEARNING_DEMO_SYMBOL_IDS.wpmLetter)
 		if (!symbol) {
-			setPlayError('Символ для демо WPM не найден.')
+			setPlayError(t('learning.missingWpm'))
 			return
 		}
 		void runPlay({
@@ -293,14 +298,14 @@ export function LearningScreen () {
 	return (
 		<Screen footer={<BannerAdSlot placement="learning" />} includeBottomSafeArea={false}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Обучение
+				{t('learning.title')}
 			</Text>
 			<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-				Как устроен тренажёр и с чего начать путь на слух.
+				{t('learning.subtitle')}
 			</Text>
 
 			<View style={styles.list}>
-				{LEARNING_TOPICS.map((topic) => {
+				{localizedLearningTopics(locale).map((topic) => {
 					const expanded = expandedId === topic.id
 					return (
 						<SurfaceCard key={topic.id} style={styles.card}>

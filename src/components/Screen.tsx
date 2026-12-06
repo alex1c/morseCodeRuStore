@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { spacing, useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 
 type ScreenProps = {
 	children: ReactNode
@@ -38,6 +39,7 @@ export function Screen ({
 	style,
 	contentStyle,
 }: ScreenProps) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const insets = useSafeAreaInsets()
 	const { colors } = useTheme()
 	// Android edge-to-edge can report a zero inset while the system bar still

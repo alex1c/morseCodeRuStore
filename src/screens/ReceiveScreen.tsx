@@ -11,7 +11,6 @@ import { BannerAdSlot } from '@/src/ads'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import {
-	FARNSWORTH_HINT,
 	buildPracticeSessionPlan,
 	getSymbolById,
 	listDigits,
@@ -43,6 +42,10 @@ import {
 	saveReceiveSettings,
 } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
+import {
+	localizePracticeBlockReason,
+	useOptionalI18n,
+} from '@/src/i18n'
 import { wallTimeMs } from '@/src/utils/clock'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Receive'>
@@ -51,15 +54,16 @@ function clamp (value: number, min: number, max: number): number {
 	return Math.max(min, Math.min(max, value))
 }
 
-const CONTENT_KIND_OPTIONS: [ReceiveContentKind, string][] = [
-	['symbol', 'Символы'],
-	['group', 'Группы'],
-	['word', 'Слова'],
-	['phrase', 'Фразы'],
-	['digits', 'Цифры'],
+const CONTENT_KIND_VALUES: ReceiveContentKind[] = [
+	'symbol',
+	'group',
+	'word',
+	'phrase',
+	'digits',
 ]
 
 export function ReceiveScreen ({ navigation }: Props) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors } = useTheme()
 	const { preferences } = useAppBootstrap()
 	const [settings, setSettings] = useState<ReceiveSettings>(
@@ -163,8 +167,10 @@ export function ReceiveScreen ({ navigation }: Props) {
 			seed: 1,
 			sessionLength: length === 10 ? 10 : 5,
 		})
-		return plan.blockedReason ?? null
-	}, [settings.contentKind, settings.sessionLength, settings.alphabet, letterPool])
+		return plan.blockedReason
+			? localizePracticeBlockReason(plan.blockedReason, t)
+			: null
+	}, [settings.contentKind, settings.sessionLength, settings.alphabet, letterPool, t])
 
 	const persist = async (next: ReceiveSettings) => {
 		setSettings(next)
@@ -196,13 +202,13 @@ export function ReceiveScreen ({ navigation }: Props) {
 				!poolResolution.hasEnoughData
 			) {
 				setError(
-					'Пока недостаточно данных. Пройдите несколько тренировок.',
+					t('receive.needData'),
 				)
 				return
 			}
 		}
 		if (sessionPool.length === 0) {
-			setError('Выберите хотя бы один символ для тренировки.')
+			setError(t('receive.needSymbol'))
 			return
 		}
 		if (phraseBlocked) {
@@ -223,13 +229,13 @@ export function ReceiveScreen ({ navigation }: Props) {
 
 	const answerModes: [ReceiveAnswerMode, string][] = isSymbolMode
 		? [
-			['choices', '4 варианта'],
-			['keyboard', 'Клавиатура'],
-			['paper', 'Бумага'],
+			['choices', t('receive.options4')],
+			['keyboard', t('receive.keyboard')],
+			['paper', t('receive.paper')],
 		]
 		: [
-			['keyboard', 'Клавиатура'],
-			['paper', 'Бумага'],
+			['keyboard', t('receive.keyboard')],
+			['paper', t('receive.paper')],
 		]
 
 	const lengthOptions = sessionLengthsForKind(settings.contentKind)
@@ -237,20 +243,30 @@ export function ReceiveScreen ({ navigation }: Props) {
 	return (
 		<Screen footer={<BannerAdSlot placement="receive_setup" />} includeBottomSafeArea={false} contentStyle={styles.content}>
 			<Text style={[styles.title, { color: colors.textPrimary }]}>
-				Приём на слух
+				{t('receive.title')}
 			</Text>
 			<Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-				Буквы, слова и группы — слушай сигнал и отвечай.
+				{t('receive.subtitle')}
 			</Text>
 
 			<Text style={[styles.label, { color: colors.textSecondary }]}>
-				Что тренируем?
+				{t('receive.what')}
 			</Text>
 			<View style={styles.wrap}>
-				{CONTENT_KIND_OPTIONS.map(([value, label]) => (
+				{CONTENT_KIND_VALUES.map((value) => (
 					<AppButton
 						key={value}
-						label={label}
+						label={
+							value === 'symbol'
+								? t('receive.kind.symbol')
+								: value === 'group'
+									? t('receive.kind.group')
+									: value === 'word'
+										? t('receive.kind.word')
+										: value === 'phrase'
+											? t('receive.kind.phrase')
+											: t('receive.kind.digits')
+						}
 						variant={
 							settings.contentKind === value ? 'primary' : 'secondary'
 						}
@@ -261,13 +277,13 @@ export function ReceiveScreen ({ navigation }: Props) {
 			</View>
 
 			<Text style={[styles.label, { color: colors.textSecondary }]}>
-				Алфавит
+				{t('settings.alphabet')}
 			</Text>
 			<View style={styles.row}>
 				{(['RU', 'LATIN'] as const).map((value) => (
 					<AppButton
 						key={value}
-						label={value === 'RU' ? 'Русский' : 'Международная'}
+						label={value === 'RU' ? t('alphabet.russian') : t('settings.alphabet.latin')}
 						variant={settings.alphabet === value ? 'primary' : 'secondary'}
 						onPress={() => {
 							void persist({
@@ -284,16 +300,16 @@ export function ReceiveScreen ({ navigation }: Props) {
 			{isSymbolMode ? (
 				<>
 					<Text style={[styles.label, { color: colors.textSecondary }]}>
-						Набор символов
+						{t('receive.poolTitle')}
 					</Text>
 					<View style={styles.wrap}>
 						{(
 							[
-								['known', 'Изученные'],
-								['weak', 'Слабые'],
-								['adaptive', 'Умная тренировка'],
-								['all-available', 'Все доступные'],
-								['custom', 'Свой набор'],
+								['known', t('receive.known')],
+								['weak', t('receive.weak')],
+								['adaptive', t('receive.adaptive')],
+								['all-available', t('receive.all')],
+								['custom', t('receive.custom')],
 							] as [ReceiveSymbolPreset, string][]
 						).map(([value, label]) => (
 							<AppButton
@@ -315,10 +331,10 @@ export function ReceiveScreen ({ navigation }: Props) {
 					!poolResolution.hasEnoughData ? (
 						<SurfaceCard>
 							<Text style={[styles.hint, { color: colors.textSecondary }]}>
-								Пока недостаточно данных. Пройдите несколько тренировок.
+								{t('receive.needData')}
 							</Text>
 							<AppButton
-								label="Обычная тренировка"
+								label={t('receive.normal')}
 								variant="secondary"
 								onPress={() => {
 									void persist({ ...settings, symbolPreset: 'known' })
@@ -329,8 +345,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 					{settings.symbolPreset === 'adaptive' &&
 					!poolResolution.hasEnoughData ? (
 						<Text style={[styles.hint, { color: colors.textTertiary }]}>
-							Умная тренировка станет точнее после нескольких сессий. Сейчас
-							используется запасной набор изученных символов.
+							{t('receive.adaptiveHint')}
 						</Text>
 					) : null}
 
@@ -338,7 +353,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 						<SurfaceCard style={styles.pickerCard}>
 							<View style={styles.row}>
 								<AppButton
-									label="Изученные"
+									label={t('receive.known')}
 									variant="secondary"
 									onPress={() => {
 										void persist({
@@ -351,7 +366,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 									style={styles.flex}
 								/>
 								<AppButton
-									label="Очистить"
+									label={t('transmit.clear')}
 									variant="secondary"
 									onPress={() => {
 										void persist({
@@ -374,7 +389,11 @@ export function ReceiveScreen ({ navigation }: Props) {
 											key={id}
 											accessibilityRole="button"
 											accessibilityState={{ selected }}
-											accessibilityLabel={`Символ ${symbol.character}, код ${sequenceToPattern(symbol.code)}${selected ? ', выбран' : ''}`}
+											accessibilityLabel={t('receive.symbolA11y', {
+												symbol: symbol.character,
+												code: sequenceToPattern(symbol.code),
+												selected: selected ? t('receive.selected') : '',
+											})}
 											onPress={() => {
 												const next = selected
 													? settings.customSymbolIds.filter((x) => x !== id)
@@ -425,7 +444,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 			{settings.contentKind === 'group' ? (
 				<>
 					<Text style={[styles.label, { color: colors.textSecondary }]}>
-						Длина группы
+						{t('receive.groupLength')}
 					</Text>
 					<View style={styles.wrap}>
 						{([2, 3, 4, 5] as const).map((value) => (
@@ -445,8 +464,8 @@ export function ReceiveScreen ({ navigation }: Props) {
 					<AppButton
 						label={
 							settings.includeMixedDigits
-								? 'Буквы + цифры: вкл'
-								: 'Буквы + цифры: выкл'
+								? t('receive.lettersDigitsOn')
+								: t('receive.lettersDigitsOff')
 						}
 						variant={settings.includeMixedDigits ? 'primary' : 'secondary'}
 						onPress={() => {
@@ -462,15 +481,15 @@ export function ReceiveScreen ({ navigation }: Props) {
 			{settings.contentKind === 'word' ? (
 				<>
 					<Text style={[styles.label, { color: colors.textSecondary }]}>
-						Длина слов
+						{t('receive.wordLength')}
 					</Text>
 					<View style={styles.wrap}>
 						{(
 							[
-								['short', 'Короткие'],
-								['medium', 'Средние'],
-								['long', 'Длинные'],
-								['mixed', 'Все'],
+								['short', t('receive.short')],
+								['medium', t('receive.medium')],
+								['long', t('receive.long')],
+								['mixed', t('receive.allFilter')],
 							] as const
 						).map(([value, label]) => (
 							<AppButton
@@ -494,7 +513,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 			{settings.contentKind === 'digits' ? (
 				<>
 					<Text style={[styles.label, { color: colors.textSecondary }]}>
-						Длина группы цифр
+						{t('receive.digitGroupLength')}
 					</Text>
 					<View style={styles.wrap}>
 						{([1, 2, 3, 4, 5] as const).map((value) => (
@@ -519,14 +538,14 @@ export function ReceiveScreen ({ navigation }: Props) {
 			{!isSymbolMode && settings.contentKind !== 'digits' ? (
 				<>
 					<Text style={[styles.label, { color: colors.textSecondary }]}>
-						Набор букв
+						{t('receive.letterPool')}
 					</Text>
 					<View style={styles.wrap}>
 						{(
 							[
-								['known', 'Изученные'],
-								['all-available', 'Все доступные'],
-								['custom', 'Свой набор'],
+								['known', t('receive.known')],
+								['all-available', t('receive.all')],
+								['custom', t('receive.custom')],
 							] as [ReceiveSymbolPreset, string][]
 						).map(([value, label]) => (
 							<AppButton
@@ -594,7 +613,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 			) : null}
 
 			<Text style={[styles.label, { color: colors.textSecondary }]}>
-				Режим ответа
+				{t('receive.answerMode')}
 			</Text>
 			<View style={styles.wrap}>
 				{answerModes.map(([value, label]) => (
@@ -611,7 +630,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 			</View>
 
 			<Text style={[styles.label, { color: colors.textSecondary }]}>
-				Длина сессии
+				{t('receive.sessionLength')}
 			</Text>
 			<View style={styles.wrap}>
 				{lengthOptions.map((value) => (
@@ -631,7 +650,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 
 			<SurfaceCard style={styles.controls}>
 				<Text style={[styles.controlTitle, { color: colors.textPrimary }]}>
-					Скорость символов: {settings.characterWpm} WPM
+					{t('receive.speed', { wpm: settings.characterWpm })}
 				</Text>
 				<View style={styles.row}>
 					<AppButton
@@ -667,16 +686,16 @@ export function ReceiveScreen ({ navigation }: Props) {
 				</View>
 
 				<Text style={[styles.controlTitle, { color: colors.textPrimary }]}>
-					Интервалы (Farnsworth)
+					{t('settings.farnsworth')}
 				</Text>
 				<Text style={[styles.hint, { color: colors.textTertiary }]}>
-					{FARNSWORTH_HINT}
+					{t('settings.farnsworthHint')}
 				</Text>
 				<View style={styles.wrap}>
 					{RECEIVE_SPACING_OPTIONS.map((value) => (
 						<AppButton
 							key={value}
-							label={value === 1 ? 'обычные' : `${value}×`}
+							label={value === 1 ? t('receive.usualGaps') : `${value}×`}
 							variant={
 								settings.farnsworthMultiplier === value
 									? 'primary'
@@ -694,7 +713,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 				</View>
 
 				<Text style={[styles.controlTitle, { color: colors.textPrimary }]}>
-					Тон: {settings.toneFrequencyHz} Гц
+					{t('receive.tone', { hz: settings.toneFrequencyHz })}
 				</Text>
 				<View style={styles.row}>
 					<AppButton
@@ -731,7 +750,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 			</SurfaceCard>
 
 			<Text style={[styles.hint, { color: colors.textSecondary }]}>
-				В пуле сейчас: {sessionPool.length} символов
+				{t('receive.poolNow', { count: sessionPool.length })}
 			</Text>
 			{phraseBlocked ? (
 				<Text style={[styles.hint, { color: colors.textTertiary }]}>
@@ -743,7 +762,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 					{error}
 				</Text>
 			) : null}
-			<AppButton label="Начать тренировку" onPress={() => void start()} />
+			<AppButton label={t('receive.start')} onPress={() => void start()} />
 		</Screen>
 	)
 }

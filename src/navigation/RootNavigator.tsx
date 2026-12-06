@@ -26,6 +26,7 @@ import { TransmitScreen } from '@/src/screens/TransmitScreen'
 import { TransmitSessionScreen } from '@/src/screens/TransmitSessionScreen'
 import { TransmitResultScreen } from '@/src/screens/TransmitResultScreen'
 import { useTheme } from '@/src/theme'
+import { useOptionalI18n } from '@/src/i18n'
 import type { RootStackParamList } from './types'
 
 const Stack = createNativeStackNavigator<RootStackParamList>()
@@ -38,6 +39,7 @@ type RootNavigatorProps = {
 export function RootNavigator ({
 	onboardingCompleted,
 }: RootNavigatorProps) {
+	const { t, locale, preference, setLocalePreference, nativeName } = useOptionalI18n()
 	const { colors, scheme } = useTheme()
 
 	const navTheme = {
@@ -76,92 +78,92 @@ export function RootNavigator ({
 				<Stack.Screen
 					name="Lesson"
 					component={LessonScreen}
-					options={{ title: 'Урок' }}
+					options={{ title: t('nav.lesson') }}
 				/>
 				<Stack.Screen
 					name="LessonResult"
 					component={LessonResultScreen}
-					options={{ title: 'Результат урока' }}
+					options={{ title: t('nav.lessonResult') }}
 				/>
 				<Stack.Screen
 					name="Receive"
 					component={ReceiveScreen}
-					options={{ title: 'Приём на слух' }}
+					options={{ title: t('nav.receive') }}
 				/>
 				<Stack.Screen
 					name="ReceiveSession"
 					component={ReceiveSessionScreen}
-					options={{ title: 'Тренировка' }}
+					options={{ title: t('nav.training') }}
 				/>
 				<Stack.Screen
 					name="ReceiveResult"
 					component={ReceiveResultScreen}
-					options={{ title: 'Результат' }}
+					options={{ title: t('nav.result') }}
 				/>
 				<Stack.Screen
 					name="DailyResult"
 					component={DailyResultScreen}
-					options={{ title: 'Тренировка дня' }}
+					options={{ title: t('nav.daily') }}
 				/>
 				<Stack.Screen
 					name="Transmit"
 					component={TransmitScreen}
-					options={{ title: 'Передача' }}
+					options={{ title: t('nav.transmit') }}
 				/>
 				<Stack.Screen
 					name="TransmitSession"
 					component={TransmitSessionScreen}
-					options={{ title: 'Ключ' }}
+					options={{ title: t('nav.key') }}
 				/>
 				<Stack.Screen
 					name="TransmitResult"
 					component={TransmitResultScreen}
-					options={{ title: 'Результат' }}
+					options={{ title: t('nav.result') }}
 				/>
 				<Stack.Screen
 					name="Errors"
 					component={ErrorsScreen}
-					options={{ title: 'Мои ошибки' }}
+					options={{ title: t('nav.errors') }}
 				/>
 				<Stack.Screen
 					name="SymbolDetail"
 					component={SymbolDetailScreen}
-					options={{ title: 'Символ' }}
+					options={{ title: t('nav.symbol') }}
 				/>
 				<Stack.Screen
 					name="QuickPractice"
 					component={QuickPracticeScreen}
-					options={{ title: 'Быстрая тренировка' }}
+					options={{ title: t('nav.quick') }}
 				/>
 				<Stack.Screen
 					name="Course"
 					component={CourseScreen}
-					options={{ title: 'Курс' }}
+					options={{ title: t('nav.course') }}
 				/>
 				<Stack.Screen
 					name="Stats"
 					component={StatsScreen}
-					options={{ title: 'Статистика' }}
+					options={{ title: t('nav.stats') }}
 				/>
 				<Stack.Screen
 					name="Translator"
 					component={TranslatorScreen}
-					options={{ title: 'Переводчик' }}
+					options={{ title: t('nav.translator') }}
 				/>
 				<Stack.Screen
 					name="Reference"
 					component={ReferenceScreen}
-					options={{ title: 'Справочник' }}
+					options={{ title: t('nav.reference') }}
 				/>
 				<Stack.Screen
 					name="Learning"
 					component={LearningScreen}
-					options={{ title: 'Обучение' }}
+					options={{ title: t('nav.learning') }}
 				/>
 				<Stack.Screen
 					name="Settings"
 					component={SettingsScreen}
-					options={{ title: 'Настройки' }}
+					options={{ title: t('nav.settings') }}
 				/>
 			</Stack.Navigator>
 		</NavigationContainer>
