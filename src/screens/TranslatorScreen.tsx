@@ -19,6 +19,7 @@ import { ANALYTICS_EVENTS, trackAnalyticsEvent } from '@/src/analytics'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import { BannerAdSlot } from '@/src/ads'
+import { FARNSWORTH_HINT } from '@/src/domain'
 import {
 	RECEIVE_SPACING_OPTIONS,
 	RECEIVE_TONE_MAX,
@@ -547,6 +548,9 @@ export function TranslatorScreen () {
 
 					<Text style={[styles.paramCaption, { color: colors.textTertiary }]}>
 						Интервал (Farnsworth)
+					</Text>
+					<Text style={[styles.paramCaption, { color: colors.textTertiary }]}>
+						{FARNSWORTH_HINT}
 					</Text>
 					<View style={styles.chipWrap}>
 						{RECEIVE_SPACING_OPTIONS.map((value) => {

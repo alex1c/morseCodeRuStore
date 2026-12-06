@@ -46,6 +46,7 @@ import {
 	saveTransmitSettings,
 	updateUserPreferences,
 } from '@/src/storage'
+import { FARNSWORTH_HINT } from '@/src/domain'
 import { spacing, touchTarget, typography, useTheme } from '@/src/theme'
 import type {
 	SelectedAlphabet,
@@ -373,6 +374,9 @@ export function SettingsScreen ({ navigation }: Props) {
 					]}
 				>
 					Интервалы (Farnsworth)
+				</Text>
+				<Text style={[styles.rowLabel, { color: colors.textSecondary }]}>
+					{FARNSWORTH_HINT}
 				</Text>
 				<View style={styles.chipRow}>
 					{FARNSWORTH_OPTIONS.map((value) => {

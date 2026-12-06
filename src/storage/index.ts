@@ -534,6 +534,7 @@ export async function getDailyState (): Promise<DailyState> {
 	return {
 		completedDates: stored.completedDates ?? [],
 		lastCompletion: stored.lastCompletion ?? null,
+		startedPlan: stored.startedPlan ?? null,
 	}
 }
 

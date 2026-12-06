@@ -4,6 +4,7 @@
 
 import {
 	buildDailyPlan,
+	dailyTargetItemsForCompletedLessons,
 	filterEligibleItems,
 	getPhraseItems,
 	getWordItems,
@@ -20,6 +21,7 @@ import {
 	type ReceiveSettings,
 } from '@/src/features/receive'
 import type { SymbolStatsMap } from '@/src/types'
+import { getDailyState, saveDailyState } from '@/src/storage'
 import { wallTimeMs } from '@/src/utils/clock'
 import { buildDailyQuestions } from './buildDailyQuestions'
 
@@ -48,6 +50,10 @@ export type BuildDailyLaunchInput = {
 	/** Saved Receive prefs (WPM / tone) — content overridden for Daily. */
 	receiveBase?: Partial<ReceiveSettings>
 	dateKey?: LocalDateString
+	/** Completed lessons of the current course, used only for a new plan. */
+	completedLessonCount?: number
+	/** Today's already-started plan — reused instead of rebuilding. */
+	startedPlan?: DailyPlan | null
 }
 
 /**
@@ -88,7 +94,11 @@ export function buildDailyLaunch (
 ): DailyLaunch {
 	const dateKey = input.dateKey ?? toLocalDateKey()
 	const flags = eligibilityFlags(input.alphabet, input.knownSymbolIds)
-	const plan = buildDailyPlan({
+	const frozenPlan =
+		input.startedPlan && input.startedPlan.dateKey === dateKey
+			? input.startedPlan
+			: null
+	const plan = frozenPlan ?? buildDailyPlan({
 		dateKey,
 		alphabet: input.alphabet,
 		knownSymbolIds: input.knownSymbolIds,
@@ -96,6 +106,11 @@ export function buildDailyLaunch (
 		hasEligibleShortWords: flags.hasEligibleShortWords,
 		hasEligiblePhrases: flags.hasEligiblePhrases,
 		digitsUnlocked: flags.digitsUnlocked,
+		completedLessonCount: input.completedLessonCount,
+		targetItems:
+			input.completedLessonCount == null
+				? undefined
+				: dailyTargetItemsForCompletedLessons(input.completedLessonCount),
 	})
 
 	// Rebuild mixed pool weights from plan segments (union of segment pools).
@@ -140,7 +155,24 @@ export function buildDailyLaunch (
 		planMeta: {
 			totalItems,
 			mixSummary: plan.mixSummary,
-			estimateLabel: plan.estimateLabel,
-		},
+		estimateLabel: plan.estimateLabel,
+	},
 	}
+}
+
+/**
+ * Freeze today's Daily plan on first start so later lesson progress
+ * cannot rebuild an already-started session.
+ */
+export async function rememberStartedDailyPlan (
+	plan: DailyPlan,
+): Promise<void> {
+	const current = await getDailyState()
+	if (current.startedPlan?.dateKey === plan.dateKey) {
+		return
+	}
+	await saveDailyState({
+		...current,
+		startedPlan: plan,
+	})
 }

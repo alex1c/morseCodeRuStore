@@ -12,9 +12,10 @@ import { createSeededRandom } from '@/src/domain/learning'
 import { getSymbolById } from '@/src/domain/morse'
 import type { SymbolStatsMap } from '@/src/types'
 import {
-	DAILY_ESTIMATE_LABEL,
 	DAILY_POOL_MIX,
 	DAILY_TARGET_ITEMS,
+	dailyEstimateLabel,
+	dailyTargetItemsForCompletedLessons,
 	masteryLevelFromKnownCount,
 } from './config'
 import type { LocalDateString } from './date'
@@ -211,6 +212,7 @@ export type BuildDailyPlanInput = {
 	hasEligiblePhrases?: boolean
 	digitsUnlocked?: boolean
 	targetItems?: number
+	completedLessonCount?: number
 }
 
 /**
@@ -232,7 +234,11 @@ export function buildDailyPlan (input: BuildDailyPlanInput): DailyPlan {
 		random,
 	})
 
-	const total = input.targetItems ?? DAILY_TARGET_ITEMS
+	const total = input.targetItems ?? (
+		input.completedLessonCount == null
+			? DAILY_TARGET_ITEMS
+			: dailyTargetItemsForCompletedLessons(input.completedLessonCount)
+	)
 	const canWords =
 		input.hasEligibleShortWords !== false && knownLetters.length >= 6
 	const canPhrases =
@@ -257,7 +263,7 @@ export function buildDailyPlan (input: BuildDailyPlanInput): DailyPlan {
 		seed,
 		totalItems,
 		segments,
-		estimateLabel: DAILY_ESTIMATE_LABEL,
+		estimateLabel: dailyEstimateLabel(totalItems),
 		mixSummary: mixSummary(level),
 	}
 }

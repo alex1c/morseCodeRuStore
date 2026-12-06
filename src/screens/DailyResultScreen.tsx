@@ -16,11 +16,12 @@ import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import {
 	buildAdaptiveSessionPool,
+	countCompletedCourseLessons,
 	getSymbolById,
 	selectWeakSymbolPool,
 } from '@/src/domain'
 import { BannerAdSlot, useRunAfterInterstitial } from '@/src/ads'
-import { buildDailyLaunch } from '@/src/features/daily'
+import { buildDailyLaunch, rememberStartedDailyPlan } from '@/src/features/daily'
 import {
 	adaptiveLaunchCooldown,
 	buildReceiveLaunch,
@@ -28,6 +29,7 @@ import {
 import { useAppBootstrap } from '@/src/features/bootstrap/AppBootstrap'
 import type { RootStackParamList } from '@/src/navigation/types'
 import {
+	getDailyState,
 	getLearningProgress,
 	getReceiveSettings,
 	getSymbolStatsMap,
@@ -66,10 +68,11 @@ export function DailyResultScreen ({ navigation, route }: Props) {
 		.join(', ')
 
 	const restartDaily = async () => {
-		const [stats, progress, receive] = await Promise.all([
+		const [stats, progress, receive, daily] = await Promise.all([
 			getSymbolStatsMap(),
 			getLearningProgress(),
 			getReceiveSettings(),
+			getDailyState(),
 		])
 		const alphabet =
 			preferences.selectedAlphabet === 'LATIN'
@@ -82,7 +85,13 @@ export function DailyResultScreen ({ navigation, route }: Props) {
 			knownSymbolIds: progress.knownSymbolIds,
 			statsMap: stats,
 			receiveBase: receive,
+			completedLessonCount: countCompletedCourseLessons(
+				progress.currentCourseId,
+				progress.completedLessonIds,
+			),
+			startedPlan: daily.startedPlan,
 		})
+		await rememberStartedDailyPlan(launch.plan)
 		trackAnalyticsEvent(ANALYTICS_EVENTS.DAILY_STARTED)
 		navigation.replace('ReceiveSession', {
 			settings: launch.settings,

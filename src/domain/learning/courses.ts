@@ -367,6 +367,19 @@ export function getCourseById (courseId: CourseId): Course | undefined {
 	return COURSES.find((course) => course.id === courseId)
 }
 
+/** Count completed lessons that belong to the active course only. */
+export function countCompletedCourseLessons (
+	courseId: string,
+	completedLessonIds: string[],
+): number {
+	const course = getCourseById(courseId as CourseId)
+	if (!course) {
+		return 0
+	}
+	const lessonIds = new Set(course.lessons.map((lesson) => lesson.id))
+	return completedLessonIds.filter((id) => lessonIds.has(id)).length
+}
+
 export function getLessonById (lessonId: string): Lesson | undefined {
 	for (const course of COURSES) {
 		const lesson = course.lessons.find((item) => item.id === lessonId)

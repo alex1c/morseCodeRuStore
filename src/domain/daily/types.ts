@@ -58,6 +58,11 @@ export type DailyState = {
 	completedDates: LocalDateString[]
 	/** Optional last completion detail for Home card. */
 	lastCompletion: DailyCompletion | null
+	/**
+	 * Plan frozen when today's Daily was first started.
+	 * Later lesson progress must not rebuild this day's session.
+	 */
+	startedPlan?: DailyPlan | null
 }
 
 export type StreakStatus = 'active' | 'at-risk' | 'broken' | 'none'

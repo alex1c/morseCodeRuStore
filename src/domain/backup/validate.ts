@@ -344,6 +344,7 @@ function normalizeDaily (raw: Partial<DailyState> | undefined): DailyState {
 			? raw.completedDates.filter((d) => typeof d === 'string')
 			: [],
 		lastCompletion: raw.lastCompletion ?? null,
+		startedPlan: raw.startedPlan ?? null,
 	}
 }
 

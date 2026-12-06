@@ -12,6 +12,7 @@ export {
 	COURSES,
 	assertCourseReferencesValid,
 	getCourseAlphabetSymbols,
+	countCompletedCourseLessons,
 	getCourseById,
 	getLessonById,
 	listCourseNewSymbolIds,

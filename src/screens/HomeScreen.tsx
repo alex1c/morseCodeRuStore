@@ -22,10 +22,14 @@ import {
 import { APP_DISPLAY_NAME } from '@/src/constants/app'
 import type { RootStackParamList } from '@/src/navigation/types'
 import {
+	DAILY_STATUS_DONE_TODAY,
+	DAILY_STATUS_NOT_STARTED,
+	STREAK_AT_RISK_MESSAGE,
 	WEEKDAY_LABELS_RU,
 	addLocalDays,
 	buildAdaptiveSessionPool,
 	computeStreakState,
+	countCompletedCourseLessons,
 	getSymbolById,
 	getLessonById,
 	homeLearningCtaLabel,
@@ -39,7 +43,7 @@ import {
 	type DailyState,
 	type StreakState,
 } from '@/src/domain'
-import { buildDailyLaunch } from '@/src/features/daily'
+import { buildDailyLaunch, rememberStartedDailyPlan } from '@/src/features/daily'
 import { ensureCourseDefaults } from '@/src/features/learning/progress'
 import {
 	adaptiveLaunchCooldown,
@@ -98,6 +102,10 @@ export function HomeScreen ({ navigation }: Props) {
 	const [dailyState, setDailyState] = useState<DailyState | null>(null)
 	const [streak, setStreak] = useState<StreakState | null>(null)
 	const [dailyPlan, setDailyPlan] = useState<DailyPlan | null>(null)
+	const [completedLessonCount, setCompletedLessonCount] = useState(0)
+	const [startedDailyPlan, setStartedDailyPlan] = useState<DailyPlan | null>(
+		null,
+	)
 
 	useFocusEffect(
 		useCallback(() => {
@@ -132,11 +140,19 @@ export function HomeScreen ({ navigation }: Props) {
 				setDailyState(daily)
 				const nextStreak = computeStreakState(daily.completedDates)
 				setStreak(nextStreak)
+				const nextCompletedCount = countCompletedCourseLessons(
+					progress.currentCourseId,
+					progress.completedLessonIds,
+				)
+				setCompletedLessonCount(nextCompletedCount)
+				setStartedDailyPlan(daily.startedPlan ?? null)
 				const launchPreview = buildDailyLaunch({
 					alphabet,
 					knownSymbolIds: progress.knownSymbolIds,
 					statsMap: stats,
 					receiveBase: receive,
+					completedLessonCount: nextCompletedCount,
+					startedPlan: daily.startedPlan,
 				})
 				setDailyPlan(launchPreview.plan)
 				const lengthLabel =
@@ -203,23 +219,30 @@ export function HomeScreen ({ navigation }: Props) {
 	}
 
 	const startDaily = () => {
-		const launch = buildDailyLaunch({
-			alphabet: homeAlphabet,
-			knownSymbolIds: knownIds,
-			statsMap,
-			receiveBase,
-		})
-		trackAnalyticsEvent(ANALYTICS_EVENTS.DAILY_STARTED)
-		navigation.navigate('ReceiveSession', {
-			settings: launch.settings,
-			symbolPool: launch.symbolPool,
-			seed: launch.seed,
-			weights: launch.weights,
-			prebuiltQuestions: launch.prebuiltQuestions,
-			sessionSource: 'daily',
-			sessionStartedAtMs: launch.sessionStartedAtMs,
-			planMeta: launch.planMeta,
-		})
+		void (async () => {
+			const launch = buildDailyLaunch({
+				alphabet: homeAlphabet,
+				knownSymbolIds: knownIds,
+				statsMap,
+				receiveBase,
+				completedLessonCount,
+				startedPlan: startedDailyPlan,
+			})
+			// Persist the first plan of the day before the session opens.
+			await rememberStartedDailyPlan(launch.plan)
+			setStartedDailyPlan(launch.plan)
+			trackAnalyticsEvent(ANALYTICS_EVENTS.DAILY_STARTED)
+			navigation.navigate('ReceiveSession', {
+				settings: launch.settings,
+				symbolPool: launch.symbolPool,
+				seed: launch.seed,
+				weights: launch.weights,
+				prebuiltQuestions: launch.prebuiltQuestions,
+				sessionSource: 'daily',
+				sessionStartedAtMs: launch.sessionStartedAtMs,
+				planMeta: launch.planMeta,
+			})
+		})()
 	}
 
 	const completedToday = streak?.completedToday === true
@@ -239,6 +262,13 @@ export function HomeScreen ({ navigation }: Props) {
 		}
 	})
 	const streakLabel = `Серия: ${streak?.current ?? 0} дней`
+	const dailyItemCount = dailyPlan?.totalItems ?? 0
+	const dailyEstimate = dailyPlan?.estimateLabel ?? '≈ 5 минут'
+	const dailyStatus = completedToday
+		? DAILY_STATUS_DONE_TODAY
+		: DAILY_STATUS_NOT_STARTED
+	const streakRiskMessage =
+		streak?.status === 'at-risk' ? STREAK_AT_RISK_MESSAGE : null
 	const learningCta = homeLearningCtaLabel({
 		completedLessonCount: hasStarted ? 1 : 0,
 		hasLessonResume,
@@ -309,6 +339,14 @@ export function HomeScreen ({ navigation }: Props) {
 								{ color: colors.textSecondary },
 							]}
 						>
+							{dailyItemCount} заданий · {dailyEstimate} · {dailyStatus}
+						</Text>
+						<Text
+							style={[
+								styles.continueSubtitle,
+								{ color: colors.textSecondary },
+							]}
+						>
 							{last.characterAccuracyPercent == null
 								? `${Math.round(
 									(last.itemsCorrect /
@@ -360,7 +398,7 @@ export function HomeScreen ({ navigation }: Props) {
 						<Text
 							style={[styles.continueTitle, { color: colors.textPrimary }]}
 						>
-							{dailyPlan?.estimateLabel ?? '≈ 5 минут'}
+							{dailyItemCount} заданий · {dailyEstimate}
 						</Text>
 						<Text
 							style={[
@@ -368,8 +406,20 @@ export function HomeScreen ({ navigation }: Props) {
 								{ color: colors.textSecondary },
 							]}
 						>
+							{dailyStatus}
+							{' · '}
 							{dailyPlan?.mixSummary ?? 'Смешанная тренировка'}
 						</Text>
+						{streakRiskMessage ? (
+							<Text
+								style={[
+									styles.continueSubtitle,
+									{ color: colors.textPrimary },
+								]}
+							>
+								{streakRiskMessage}
+							</Text>
+						) : null}
 						<Text
 							style={[styles.streakLine, { color: colors.primary }]}
 							accessibilityLabel={streakLabel}

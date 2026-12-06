@@ -25,6 +25,7 @@ import {
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import {
+	FARNSWORTH_HINT,
 	createSeededRandom,
 	computeStreakState,
 	generateQuestionOptions,
@@ -1071,6 +1072,9 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 						}}
 					/>
 				</View>
+				<Text style={[styles.hint, { color: colors.textTertiary }]}>
+					{FARNSWORTH_HINT}
+				</Text>
 				<View style={styles.wrap}>
 					{RECEIVE_SPACING_OPTIONS.map((value) => (
 						<AppButton

@@ -159,6 +159,7 @@ describe('resetProgressKeepingPreferences', () => {
 		expect(await getDailyState()).toEqual({
 			completedDates: [],
 			lastCompletion: null,
+			startedPlan: null,
 		})
 
 		const receive = await getReceiveSettings()

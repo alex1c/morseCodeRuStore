@@ -9,7 +9,7 @@ import {
 	toLocalDateKey,
 	type LocalDateString,
 } from './date'
-import type { DailyState, StreakState, StreakStatus } from './types'
+import type { DailyPlan, DailyState, StreakState, StreakStatus } from './types'
 
 function uniqueSortedDates (dates: LocalDateString[]): LocalDateString[] {
 	return [...new Set(dates)].sort()
@@ -121,6 +121,7 @@ export function applyDailyCompletion (
 			: completedDates
 
 	return {
+		...state,
 		completedDates: trimmed,
 		lastCompletion: {
 			dateKey: completion.dateKey,
@@ -137,5 +138,18 @@ export function emptyDailyState (): DailyState {
 	return {
 		completedDates: [],
 		lastCompletion: null,
+		startedPlan: null,
 	}
+}
+
+/** Keep today's already-started plan even if course progress later changes. */
+export function reuseStartedDailyPlan (
+	state: DailyState,
+	dateKey: LocalDateString,
+): DailyPlan | null {
+	const plan = state.startedPlan
+	if (!plan || plan.dateKey !== dateKey) {
+		return null
+	}
+	return plan
 }

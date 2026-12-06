@@ -11,6 +11,7 @@ import { BannerAdSlot } from '@/src/ads'
 import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import {
+	FARNSWORTH_HINT,
 	buildPracticeSessionPlan,
 	getSymbolById,
 	listDigits,
@@ -669,8 +670,7 @@ export function ReceiveScreen ({ navigation }: Props) {
 					Интервалы (Farnsworth)
 				</Text>
 				<Text style={[styles.hint, { color: colors.textTertiary }]}>
-					Точки и тире остаются на той же скорости, увеличиваются только
-					паузы между символами.
+					{FARNSWORTH_HINT}
 				</Text>
 				<View style={styles.wrap}>
 					{RECEIVE_SPACING_OPTIONS.map((value) => (
