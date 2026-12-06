@@ -55,7 +55,7 @@ try {
 	$robocopyArgs = @(
 		$RepoRoot, $IsolatedRoot,
 		'/E', '/NFL', '/NDL', '/NJH', '/NJS', '/nc', '/ns', '/np',
-		'/XD', 'node_modules', '.git', 'release-artifacts', 'android', 'ios', 'coverage', '.expo'
+		'/XD', 'node_modules', '.git', 'release-artifacts', 'android', 'ios', 'coverage', '.expo', '.qa-tmp'
 	)
 	& robocopy @robocopyArgs
 	# robocopy exit codes 0-7 are success

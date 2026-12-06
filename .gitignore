@@ -57,3 +57,6 @@ dist-smoke/
 __pycache__/
 *.pyc
 
+# Isolated QA build workspace (same-drive TEMP workaround)
+.qa-tmp/
+
