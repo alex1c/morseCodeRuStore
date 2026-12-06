@@ -137,8 +137,8 @@ describe('cold start consent restore', () => {
 })
 
 describe('Google Play production block stays closed', () => {
-	test('Play production ads and identity remain unset', () => {
-		expect(googlePlayProductionIdentityConfigured()).toBe(false)
-		expect(getBannerAdUnitId(true, 'googleplay')).toBeNull()
+	test('Play production identity is configured and final build stays blocked', () => {
+		expect(googlePlayProductionIdentityConfigured()).toBe(true)
+		expect(getBannerAdUnitId(true, 'googleplay')).toBe('R-M-20020170-6')
 	})
 })

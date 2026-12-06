@@ -1,7 +1,9 @@
 ﻿# Verify a production AAB against the published 1.0.0 certificate and identity.
 # Passwords and keystore contents are never printed.
 param(
-	[Parameter(Mandatory = $true)][string]$AabPath
+	[Parameter(Mandatory = $true)][string]$AabPath,
+	[ValidateSet('rustore', 'googleplay')]
+	[string]$Store = 'rustore'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -112,8 +114,8 @@ try {
 if ($configText -notmatch '"appVariant"\s*:\s*"production"') {
 	throw 'Embedded app.config is not production'
 }
-if ($configText -notmatch '"storeId"\s*:\s*"rustore"') {
-	throw 'Embedded app.config store is not rustore'
+if ($configText -notmatch ('"storeId"\s*:\s*"' + $Store + '"')) {
+	throw "Embedded app.config store is not $Store"
 }
 if ($configText -match '"qaApplicationId"\s*:\s*"') {
 	throw 'Embedded app.config still contains a QA application id'

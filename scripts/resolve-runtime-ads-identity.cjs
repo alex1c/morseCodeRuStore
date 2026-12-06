@@ -48,6 +48,7 @@ function resolveRuntimeIdentity () {
   rewarded: ads.getRewardedAdUnitId(), appMetrica: ads.getAppMetricaApiKey(), demo: ads.isAdsTestMode(),
   googlePlayProductionIdentityConfigured: ads.googlePlayProductionIdentityConfigured(),
   missingGooglePlayProductionParameters: ads.missingGooglePlayProductionParameters(),
+  googlePlayFinalProductionBuildAllowed: ads.GOOGLE_PLAY_FINAL_PRODUCTION_BUILD_ALLOWED,
   storeConfig: storeConfig.getStoreConfig(store.getActiveStoreId()),
  }
 }

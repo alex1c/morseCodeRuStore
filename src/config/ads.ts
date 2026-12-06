@@ -2,8 +2,10 @@
  * Central monetization + analytics identifiers.
  *
  * RuStore production IDs are preserved from 1.0.0 / 1.1.0.
- * Google Play production IDs stay unset. Never reuse RuStore units or invent
- * Play cabinet values. Unset Play production parameters fail the Play build gate.
+ * Google Play production IDs are the owner-supplied cabinet units.
+ * Never reuse RuStore units, demo IDs, reserve units, or the QA key.
+ * Final Play production AAB stays blocked until legal consent and signing
+ * are agreed.
  */
 
 import {
@@ -48,15 +50,15 @@ export const PRODUCTION_UNUSED_AD_UNITS = {
 } as const
 
 /**
- * Google Play production units. Null means the owner has not supplied a real
- * cabinet id. Runtime must not fall back to RuStore or demo units.
+ * Google Play production units for Morse Trainer (cabinet 20020170).
+ * Runtime must not fall back to RuStore, reserve, or demo units.
  */
 export const GOOGLEPLAY_PRODUCTION_AD_UNITS: {
 	banner: string | null
 	interstitial: string | null
 } = {
-	banner: null,
-	interstitial: null,
+	banner: 'R-M-20020170-6',
+	interstitial: 'R-M-20020170-7',
 }
 
 /**
@@ -67,12 +69,24 @@ export const APPMETRICA_PRODUCTION_API_KEY =
 	'11f43b9e-488c-48a7-83a1-3f210ae5e826'
 
 /**
- * Google Play AppMetrica key stays unset until the owner confirms whether Play
- * uses a dedicated analytics app or the existing RuStore key.
+ * Google Play AppMetrica API key — public SDK identifier, not a secret.
+ * Must stay distinct from the RuStore AppMetrica key and the QA UUID.
  */
-export const GOOGLEPLAY_APPMETRICA_PRODUCTION_API_KEY: string | null = null
+export const GOOGLEPLAY_APPMETRICA_PRODUCTION_API_KEY: string | null =
+	'038ce816-faec-4d9f-aa2f-d7c68645cf9c'
 
 const QA_APPMETRICA_API_KEY = '00000000-0000-0000-0000-000000000000'
+
+/** Final Play AAB stays closed until legal consent and signing are agreed. */
+export const GOOGLE_PLAY_FINAL_PRODUCTION_BUILD_ALLOWED = false
+
+export const FORBIDDEN_PRODUCTION_IDENTIFIERS = [
+	...YANDEX_DEMO_AD_ID_MARKERS,
+	PRODUCTION_UNUSED_AD_UNITS.bannerReserve2,
+	PRODUCTION_UNUSED_AD_UNITS.bannerReserve3,
+	PRODUCTION_UNUSED_AD_UNITS.rewarded,
+	QA_APPMETRICA_API_KEY,
+] as const
 
 /** Calm + result/setup screens that may show a sticky bottom banner. */
 export type BannerPlacement =
@@ -122,17 +136,31 @@ function isConfiguredProductionId (value: string | null): value is string {
  * True only when every Google Play production ad and analytics id is present
  * and none of those ids reuse the RuStore production map.
  */
+export function isForbiddenProductionIdentifier (
+	value: string | null | undefined,
+): boolean {
+	if (!value) {
+		return true
+	}
+	return FORBIDDEN_PRODUCTION_IDENTIFIERS.some(
+		(item) => value === item || value.includes(item),
+	)
+}
+
 export function googlePlayProductionIdentityConfigured (): boolean {
 	const banner = GOOGLEPLAY_PRODUCTION_AD_UNITS.banner
 	const interstitial = GOOGLEPLAY_PRODUCTION_AD_UNITS.interstitial
 	const appMetrica = GOOGLEPLAY_APPMETRICA_PRODUCTION_API_KEY
 	return (
-		isConfiguredProductionId(banner) &&
-		isConfiguredProductionId(interstitial) &&
-		isConfiguredProductionId(appMetrica) &&
-		banner !== PRODUCTION_AD_UNITS.banner &&
-		interstitial !== PRODUCTION_AD_UNITS.interstitial &&
-		appMetrica !== APPMETRICA_PRODUCTION_API_KEY
+		banner === 'R-M-20020170-6' &&
+		interstitial === 'R-M-20020170-7' &&
+		appMetrica === '038ce816-faec-4d9f-aa2f-d7c68645cf9c' &&
+		!isForbiddenProductionIdentifier(banner) &&
+		!isForbiddenProductionIdentifier(interstitial) &&
+		!isForbiddenProductionIdentifier(appMetrica) &&
+		String(banner) !== PRODUCTION_AD_UNITS.banner &&
+		String(interstitial) !== PRODUCTION_AD_UNITS.interstitial &&
+		String(appMetrica) !== APPMETRICA_PRODUCTION_API_KEY
 	)
 }
 
@@ -211,7 +239,7 @@ export function getRewardedAdUnitId (): string | null {
 /**
  * Resolves AppMetrica API key.
  * Dev / QA use a zero UUID so smoke tests never hit production analytics.
- * Google Play production returns an empty string until a real key is supplied.
+ * Google Play production returns the dedicated Play AppMetrica key.
  */
 export function getAppMetricaApiKey (
 	production = isMonetizationProductionBuild(),

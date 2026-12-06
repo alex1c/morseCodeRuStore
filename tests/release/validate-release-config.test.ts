@@ -83,7 +83,7 @@ describe('validate-release-config', () => {
 		expect(result.stdout).toContain('store=rustore')
 	})
 
-	test('strict googleplay production fails closed without Play ids', () => {
+	test('strict googleplay production validates Play ids then stays blocked', () => {
 		const result = run(['--strict-production', '--store=googleplay'], {
 			APP_VARIANT: 'production',
 			APP_STORE: 'googleplay',
@@ -91,7 +91,7 @@ describe('validate-release-config', () => {
 		})
 		expect(result.status).not.toBe(0)
 		expect(result.stderr + result.stdout).toMatch(
-			/Google Play production identity is incomplete/i,
+			/blocked until legal consent and signing are agreed/i,
 		)
 	})
 

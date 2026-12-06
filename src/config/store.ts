@@ -5,8 +5,9 @@
  * Callers must consume this module instead of scattering store literals.
  *
  * Package ID, signing, and persisted user data stay shared across stores.
- * Google Play advertising and analytics production IDs stay unset until the
- * owner supplies real cabinet values. Do not copy RuStore units into Play.
+ * Google Play uses its own production ads and AppMetrica identifiers.
+ * Do not copy RuStore units into Play. Final Play AAB stays blocked until
+ * legal consent and signing are agreed.
  */
 
 export type StoreId = 'rustore' | 'googleplay'
@@ -48,7 +49,7 @@ export type StoreConfig = {
 	otherAppsUrl: string | null
 	supportEmail: string
 	privacyPolicyUrl: string
-	/** Ads channel stays on. Production Play units are still required separately. */
+	/** Ads channel stays on. Store-specific production units are required. */
 	optionalAdsEnabled: boolean
 	optionalAnalyticsEnabled: boolean
 }

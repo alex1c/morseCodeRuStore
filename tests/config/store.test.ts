@@ -100,22 +100,32 @@ describe('store-specific configuration', () => {
 		)
 	})
 
-	test('Google Play production ids stay unset and are not RuStore copies', () => {
+	test('Google Play production ids are store-specific and not RuStore copies', () => {
 		setActiveStoreIdForTests('googleplay')
-		expect(GOOGLEPLAY_PRODUCTION_AD_UNITS.banner).toBeNull()
-		expect(GOOGLEPLAY_PRODUCTION_AD_UNITS.interstitial).toBeNull()
-		expect(GOOGLEPLAY_APPMETRICA_PRODUCTION_API_KEY).toBeNull()
-		expect(googlePlayProductionIdentityConfigured()).toBe(false)
-		expect(missingGooglePlayProductionParameters()).toEqual([
-			'GOOGLEPLAY_PRODUCTION_AD_UNITS.banner',
-			'GOOGLEPLAY_PRODUCTION_AD_UNITS.interstitial',
-			'GOOGLEPLAY_APPMETRICA_PRODUCTION_API_KEY',
-		])
-		expect(getBannerAdUnitId(true, 'googleplay')).toBeNull()
-		expect(getInterstitialAdUnitId(true, 'googleplay')).toBeNull()
-		expect(getAppMetricaApiKey(true, 'googleplay')).toBe('')
+		expect(GOOGLEPLAY_PRODUCTION_AD_UNITS.banner).toBe('R-M-20020170-6')
+		expect(GOOGLEPLAY_PRODUCTION_AD_UNITS.interstitial).toBe(
+			'R-M-20020170-7',
+		)
+		expect(GOOGLEPLAY_APPMETRICA_PRODUCTION_API_KEY).toBe(
+			'038ce816-faec-4d9f-aa2f-d7c68645cf9c',
+		)
+		expect(googlePlayProductionIdentityConfigured()).toBe(true)
+		expect(missingGooglePlayProductionParameters()).toEqual([])
+		expect(getBannerAdUnitId(true, 'googleplay')).toBe('R-M-20020170-6')
+		expect(getInterstitialAdUnitId(true, 'googleplay')).toBe(
+			'R-M-20020170-7',
+		)
+		expect(getAppMetricaApiKey(true, 'googleplay')).toBe(
+			'038ce816-faec-4d9f-aa2f-d7c68645cf9c',
+		)
 		expect(getBannerAdUnitId(true, 'googleplay')).not.toBe(
 			PRODUCTION_AD_UNITS.banner,
+		)
+		expect(getBannerAdUnitId(true, 'googleplay')).not.toBe(
+			'R-M-20020170-2',
+		)
+		expect(getInterstitialAdUnitId(true, 'googleplay')).not.toBe(
+			'R-M-20020170-5',
 		)
 	})
 

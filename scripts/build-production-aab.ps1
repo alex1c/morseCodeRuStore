@@ -59,11 +59,20 @@ Push-Location -LiteralPath $repoRoot
 try {
 	$env:APP_VARIANT = 'production'
 	$env:APP_STORE = $Store
-	# Google Play stays blocked until real production ids exist. Do not prebuild.
+	# Identity can now be checked, but the final Play AAB stays blocked
+	# until legal consent and production signing are agreed. Do not prebuild.
 	if ($Store -eq 'googleplay') {
-		node .\scripts\validate-release-config.cjs --strict-production --store=googleplay
-		Assert-NativeSuccess 'strict Google Play production identity'
-		throw 'Google Play production build is blocked until required production parameters are configured.'
+		# Identity must be exact, then the legal/signing gate stays closed.
+		# A zero exit would mean the final Play production gate drifted open.
+		$validateOutput = & node .\scripts\validate-release-config.cjs --strict-production --store=googleplay 2>&1 | Out-String
+		if ($LASTEXITCODE -eq 0) {
+			throw 'Google Play final production validator drifted open'
+		}
+		if ($validateOutput -notmatch 'blocked until legal consent and signing are agreed') {
+			throw ("Google Play production identity check failed:`n" + $validateOutput)
+		}
+		Assert-ProductionSigningReady
+		throw 'Google Play final production build is blocked until legal consent and signing are agreed.'
 	}
 	Assert-ProductionSigningReady
 	node .\scripts\validate-release-config.cjs --strict-production --store=rustore

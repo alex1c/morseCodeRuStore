@@ -83,16 +83,15 @@ try {
 			assert.equal(r.interstitial, 'demo-interstitial-yandex')
 			assert.equal(r.appMetrica, '00000000-0000-0000-0000-000000000000')
 		} else {
-			// Google Play production is fail-closed until real ids are supplied.
 			assert.equal(
 				r.googlePlayProductionIdentityConfigured,
 				true,
 				'Google Play production identity is incomplete: ' +
 					(r.missingGooglePlayProductionParameters || []).join(', '),
 			)
-			assert.ok(r.banner, 'Google Play production banner id is unset')
-			assert.ok(r.interstitial, 'Google Play production interstitial id is unset')
-			assert.ok(r.appMetrica, 'Google Play production AppMetrica key is unset')
+			assert.equal(r.banner, 'R-M-20020170-6')
+			assert.equal(r.interstitial, 'R-M-20020170-7')
+			assert.equal(r.appMetrica, '038ce816-faec-4d9f-aa2f-d7c68645cf9c')
 			assert.notEqual(r.banner, 'R-M-20020170-1', 'Play banner must not reuse RuStore unit')
 			assert.notEqual(
 				r.interstitial,
@@ -103,6 +102,26 @@ try {
 				r.appMetrica,
 				'11f43b9e-488c-48a7-83a1-3f210ae5e826',
 				'Play AppMetrica must not silently reuse the RuStore key',
+			)
+			for (const forbidden of [
+				'demo-banner-yandex',
+				'demo-interstitial-yandex',
+				'R-M-20020170-2',
+				'R-M-20020170-3',
+				'R-M-20020170-5',
+				'00000000-0000-0000-0000-000000000000',
+			]) {
+				assert.notEqual(r.banner, forbidden)
+				assert.notEqual(r.interstitial, forbidden)
+				assert.notEqual(r.appMetrica, forbidden)
+			}
+			assert.equal(
+				r.googlePlayFinalProductionBuildAllowed,
+				false,
+				'Google Play final production build gate drifted open',
+			)
+			throw new Error(
+				'Google Play final production build is blocked until legal consent and signing are agreed.',
 			)
 		}
 
