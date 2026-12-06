@@ -7,7 +7,7 @@ let fixture:string
 beforeEach(()=>{
  fixture=fs.mkdtempSync(path.join(os.tmpdir(),'morse-r13-identity-'))
  for(const dir of ['scripts','src/config','src/ads','plugins'])fs.mkdirSync(path.join(fixture,dir),{recursive:true})
- for(const f of ['app.json','app.config.ts','package.json','scripts/validate-release-config.cjs','scripts/resolve-runtime-ads-identity.cjs','src/config/ads.ts','src/config/app-identity.ts','src/config/active-store.ts','src/config/store.ts','src/ads/adsMonetizationParams.ts','plugins/withYandexAdsManualInit.js','plugins/withYandexAdsMavenRepo.js','plugins/withQaApplicationId.js'])fs.copyFileSync(path.join(root,f),path.join(fixture,f))
+ for(const f of ['app.json','app.config.ts','package.json','scripts/validate-release-config.cjs','scripts/resolve-runtime-ads-identity.cjs','src/config/ads.ts','src/config/app-identity.ts','src/config/active-store.ts','src/config/store.ts','src/ads/adsMonetizationParams.ts','plugins/withYandexAdsManualInit.js','plugins/withYandexAdsMavenRepo.js','plugins/withQaApplicationId.js','plugins/withProductionSigning.js'])fs.copyFileSync(path.join(root,f),path.join(fixture,f))
 })
 afterEach(()=>{
  // Only delete the exact mkdtemp child we created, never the source project.

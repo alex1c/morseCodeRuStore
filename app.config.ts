@@ -70,6 +70,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 		'./plugins/withYandexAdsMavenRepo.js',
 		'./plugins/withYandexAdsManualInit.js',
 		'./plugins/withQaApplicationId.js',
+		'./plugins/withProductionSigning.js',
 	]
 
 	const next: ExpoConfig = {
