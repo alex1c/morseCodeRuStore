@@ -5,6 +5,12 @@
 #
 # Usage:
 #   .\scripts\build-qa-apk.ps1
+#   .\scripts\build-qa-apk.ps1 -Store googleplay
+
+param(
+	[ValidateSet('rustore', 'googleplay')]
+	[string]$Store = 'rustore'
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -33,13 +39,13 @@ $IsolatedRoot = Join-Path $env:TEMP ("morse-qa-build-" + [guid]::NewGuid().ToStr
 
 try {
 	$env:APP_VARIANT = 'qa'
-	$env:APP_STORE = 'rustore'
+	$env:APP_STORE = $Store
 
 	Write-Host "Building Morse Trainer QA APK in isolated workspace:"
 	Write-Host "  $IsolatedRoot"
 
 	Set-Location -LiteralPath $RepoRoot
-	node .\scripts\validate-release-config.cjs --qa
+	node .\scripts\validate-release-config.cjs --qa --store=$Store
 	Assert-LastExitCode -Step 'validate-release-config --qa'
 
 	New-Item -ItemType Directory -Path $IsolatedRoot | Out-Null

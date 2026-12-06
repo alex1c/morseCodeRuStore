@@ -9,7 +9,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
  *
  * QA standalone APK:
  *   APP_VARIANT=qa
- *   APP_STORE=rustore
+ *   APP_STORE=rustore|googleplay
  */
 
 type StoreId = 'rustore' | 'googleplay'

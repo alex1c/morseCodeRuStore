@@ -25,5 +25,6 @@ test.each([
 ])('%s rejected',(_name,from,to,variant)=>{
  const p=path.join(fixture,'src/config/ads.ts');fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(from,to));expect(run(variant).status).not.toBe(0)
 })
-test.each([['wrong store','production','googleplay',{}],['wrong variant','development','rustore',{}],['QA override','production','rustore',{EXPO_PUBLIC_QA_LAUNCH_THRESHOLD:'1'}]] as const)('%s rejected',(_n,v,s,e)=>expect(run(v,s,e).status).not.toBe(0))
+test.each([['incomplete googleplay production','production','googleplay',{}],['wrong variant','development','rustore',{}],['QA override','production','rustore',{EXPO_PUBLIC_QA_LAUNCH_THRESHOLD:'1'}]] as const)('%s rejected',(_n,v,s,e)=>expect(run(v,s,e).status).not.toBe(0))
+test('googleplay QA runtime stays on demo identity',()=>{const r=run('qa','googleplay');expect(r.status).toBe(0)})
 test('wrong package rejected',()=>{const p=path.join(fixture,'app.json');const app=JSON.parse(fs.readFileSync(p,'utf8'));app.expo.android.package='bad.package';fs.writeFileSync(p,JSON.stringify(app));expect(run().status).not.toBe(0)})

@@ -1,4 +1,10 @@
-# Approved RuStore production build entry point. Never invoked by validation/tests.
+# Approved production build entry point. Never invoked by validation/tests.
+# Default store remains RuStore so the existing release command is unchanged.
+param(
+	[ValidateSet('rustore', 'googleplay')]
+	[string]$Store = 'rustore'
+)
+
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $previousVariant = $env:APP_VARIANT
@@ -52,9 +58,15 @@ function Assert-ProductionSigningReady {
 Push-Location -LiteralPath $repoRoot
 try {
 	$env:APP_VARIANT = 'production'
-	$env:APP_STORE = 'rustore'
+	$env:APP_STORE = $Store
+	# Google Play stays blocked until real production ids exist. Do not prebuild.
+	if ($Store -eq 'googleplay') {
+		node .\scripts\validate-release-config.cjs --strict-production --store=googleplay
+		Assert-NativeSuccess 'strict Google Play production identity'
+		throw 'Google Play production build is blocked until required production parameters are configured.'
+	}
 	Assert-ProductionSigningReady
-	node .\scripts\validate-release-config.cjs --strict-production
+	node .\scripts\validate-release-config.cjs --strict-production --store=rustore
 	Assert-NativeSuccess 'strict production identity'
 	npx expo prebuild --platform android --no-install
 	Assert-NativeSuccess 'production prebuild'

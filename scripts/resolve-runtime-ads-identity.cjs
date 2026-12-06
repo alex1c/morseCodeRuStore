@@ -29,6 +29,7 @@ function resolveRuntimeIdentity () {
  const ads = execute(path.join(root, 'src/config/ads.ts'))
  const identity = execute(path.join(root, 'src/config/app-identity.ts'))
  const store = execute(path.join(root, 'src/config/active-store.ts'))
+ const storeConfig = execute(path.join(root, 'src/config/store.ts'))
  // Exercise the actual QA Gradle plugin, without prebuild or writing native files.
  const pluginModule = { exports: {} }
  const template = `android { defaultConfig { applicationId "${config.android.package}" } }`
@@ -45,6 +46,9 @@ function resolveRuntimeIdentity () {
   package: config.android.package, applicationId, version: config.version, versionCode: config.android.versionCode,
   banner: ads.resolveBannerUnitId('home'), interstitial: ads.resolveInterstitialUnitId(),
   rewarded: ads.getRewardedAdUnitId(), appMetrica: ads.getAppMetricaApiKey(), demo: ads.isAdsTestMode(),
+  googlePlayProductionIdentityConfigured: ads.googlePlayProductionIdentityConfigured(),
+  missingGooglePlayProductionParameters: ads.missingGooglePlayProductionParameters(),
+  storeConfig: storeConfig.getStoreConfig(store.getActiveStoreId()),
  }
 }
 module.exports = { resolveRuntimeIdentity }

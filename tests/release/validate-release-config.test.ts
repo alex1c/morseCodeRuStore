@@ -72,4 +72,43 @@ describe('validate-release-config', () => {
 		expect(result.status).toBe(0)
 		expect(result.stdout).toContain('QA OK')
 	})
+
+	test('strict rustore production accepts explicit store flag', () => {
+		const result = run(['--strict-production', '--store=rustore'], {
+			APP_VARIANT: 'production',
+			APP_STORE: 'rustore',
+			EXPO_PUBLIC_QA_INTERSTITIAL_COOLDOWN_MS: undefined,
+		})
+		expect(result.status).toBe(0)
+		expect(result.stdout).toContain('store=rustore')
+	})
+
+	test('strict googleplay production fails closed without Play ids', () => {
+		const result = run(['--strict-production', '--store=googleplay'], {
+			APP_VARIANT: 'production',
+			APP_STORE: 'googleplay',
+			EXPO_PUBLIC_QA_INTERSTITIAL_COOLDOWN_MS: undefined,
+		})
+		expect(result.status).not.toBe(0)
+		expect(result.stderr + result.stdout).toMatch(
+			/Google Play production identity is incomplete/i,
+		)
+	})
+
+	test('googleplay QA keeps demo units and QA package', () => {
+		const result = run(['--qa', '--store=googleplay'], {
+			APP_VARIANT: 'qa',
+			APP_STORE: 'googleplay',
+		})
+		expect(result.status).toBe(0)
+		expect(result.stdout).toContain('store=googleplay')
+	})
+
+	test('store flag mismatch fails closed', () => {
+		const result = run(['--strict-production', '--store=rustore'], {
+			APP_VARIANT: 'production',
+			APP_STORE: 'googleplay',
+		})
+		expect(result.status).not.toBe(0)
+	})
 })
