@@ -155,6 +155,24 @@ export const ru = {
 	'settings.personalizationOn': 'Персонализация рекламы: вкл',
 	'settings.personalizationOff': 'Персонализация рекламы: выкл',
 	'settings.personalizationA11y': 'Переключить персонализацию рекламы',
+	'settings.analyticsOn': 'Аналитика: вкл',
+	'settings.analyticsOff': 'Аналитика: выкл',
+	'settings.analyticsA11y': 'Переключить аналитику',
+	'consent.title': 'Реклама, аналитика и персонализация',
+	'consent.notice':
+		'Приложение бесплатное и поддерживается рекламой. Учебный функционал работает без согласия на аналитику или персонализацию.',
+	'consent.body':
+		'Аналитика и персонализация рекламы — отдельные решения. Отказ от персонализации не выключает рекламу.',
+	'consent.notLegalGrant':
+		'Передача setUserConsent(false) ограничивает использование данных для подбора рекламы, но сама по себе не является юридическим разрешением на показ рекламы без согласия.',
+	'consent.personalization': 'Персонализация рекламы',
+	'consent.personalizationHelp':
+		'Разрешить использовать данные для персонализированной рекламы.',
+	'consent.analytics': 'Аналитика приложения',
+	'consent.analyticsHelp':
+		'Разрешить обезличенную техническую и продуктовую аналитику AppMetrica.',
+	'consent.continue': 'Продолжить',
+	'consent.declineOptional': 'Отклонить необязательное',
 	'settings.about': 'О приложении',
 	'settings.version': 'Версия {version}',
 	'settings.privacyPolicy': 'Политика конфиденциальности',

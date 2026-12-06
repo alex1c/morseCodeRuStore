@@ -21,6 +21,7 @@ import { RootNavigator } from '@/src/navigation'
 import { I18nProvider } from '@/src/i18n'
 import { ThemeProvider } from '@/src/theme'
 import { bootstrapRustoreAdsConsent } from '@/src/privacy/rustore-ads-consent'
+import { ConsentModal } from '@/src/privacy/ConsentModal'
 import {
 	getOptionalSdkPermissions,
 	subscribeOptionalSdkPermissions,
@@ -89,6 +90,7 @@ export default function App () {
 				<I18nProvider>
 					<AppBootstrapProvider>
 						<AppShell />
+						<ConsentModal />
 					</AppBootstrapProvider>
 				</I18nProvider>
 			</AdsProvider>

@@ -157,6 +157,24 @@ export const en: MessageCatalog = {
 	'settings.personalizationOn': 'Ad personalization: on',
 	'settings.personalizationOff': 'Ad personalization: off',
 	'settings.personalizationA11y': 'Toggle ad personalization',
+	'settings.analyticsOn': 'Analytics: on',
+	'settings.analyticsOff': 'Analytics: off',
+	'settings.analyticsA11y': 'Toggle analytics',
+	'consent.title': 'Ads, analytics and personalization',
+	'consent.notice':
+		'The app is free and supported by ads. Learning works without analytics or ad personalization consent.',
+	'consent.body':
+		'Analytics and ad personalization are separate choices. Declining personalization does not turn ads off.',
+	'consent.notLegalGrant':
+		'Passing setUserConsent(false) limits data use for ad selection. It is not, by itself, legal permission to show ads without consent.',
+	'consent.personalization': 'Ad personalization',
+	'consent.personalizationHelp':
+		'Allow data use for personalized ads.',
+	'consent.analytics': 'App analytics',
+	'consent.analyticsHelp':
+		'Allow aggregated technical and product analytics in AppMetrica.',
+	'consent.continue': 'Continue',
+	'consent.declineOptional': 'Decline optional choices',
 	'settings.about': 'About',
 	'settings.version': 'Version {version}',
 	'settings.privacyPolicy': 'Privacy policy',

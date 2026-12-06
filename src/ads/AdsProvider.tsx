@@ -301,6 +301,8 @@ export function AdsProvider ({ children }: AdsProviderProps) {
 				if (cancelled || generation !== initGeneration.current) {
 					return
 				}
+				// Refusal must win races after async initialize.
+				applyAuthoritativeYandexUserConsent()
 				setSdkAvailable(true)
 				setReady(true)
 				trackAnalyticsEvent(ANALYTICS_EVENTS.SDK_INIT, {

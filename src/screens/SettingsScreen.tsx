@@ -33,6 +33,7 @@ import {
 import { BannerAdSlot, useAdsProtectedFlow } from '@/src/ads'
 import {
 	readRustoreAdsConsent,
+	setAnalyticsAllowed,
 	setPersonalizationConsent,
 	type RustoreAdsConsentState,
 } from '@/src/privacy/rustore-ads-consent'
@@ -643,6 +644,24 @@ export function SettingsScreen ({ navigation }: Props) {
 				</Text>
 				<AppButton
 					label={
+						adsConsent?.analyticsAllowed
+							? t('settings.analyticsOn')
+							: t('settings.analyticsOff')
+					}
+					variant="secondary"
+					onPress={() => {
+						void (async () => {
+							const next = await setAnalyticsAllowed(
+								!(adsConsent?.analyticsAllowed ?? true),
+							)
+							setAdsConsent(next)
+						})()
+					}}
+					style={styles.fullButton}
+					accessibilityLabel={t('settings.analyticsA11y')}
+				/>
+				<AppButton
+					label={
 						adsConsent?.yandexUserConsent
 							? t('settings.personalizationOn')
 							: t('settings.personalizationOff')
@@ -679,7 +698,11 @@ export function SettingsScreen ({ navigation }: Props) {
 					label={t('settings.privacyPolicy')}
 					variant="secondary"
 					onPress={() => {
-						void Linking.openURL(PRIVACY_POLICY_URL)
+						void Linking.openURL(
+							locale === 'ru'
+								? `${PRIVACY_POLICY_URL}/ru.html`
+								: PRIVACY_POLICY_URL,
+						)
 					}}
 					style={styles.fullButton}
 					accessibilityLabel={t('settings.privacyPolicyA11y')}

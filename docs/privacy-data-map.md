@@ -22,7 +22,7 @@ Stored on-device via AsyncStorage (or equivalent) unless noted:
 
 The Yandex Mobile Ads SDK may process technical and advertising-related data according to its own model (for example device/ad identifiers used by the SDK for ad delivery and measurement). Our app does not send Morse answers, translator text, or backup content to the ads SDK.
 
-Phase R1: `MobileAds.setUserConsent` reflects **personalization** only (`yandexUserConsent`), independent of ads availability. Location consent is always denied. Ads may still be requested when personalization is false.
+`MobileAds.setUserConsent` reflects **personalization** only, independent of ads availability and analytics. Location consent is always denied. Ads may still be requested when personalization is false. `setUserConsent(false)` is not a legal grant to show ads without consent. Google Play first-run consent is collected before SDK init; saved decisions are restored on every cold start.
 
 Local ads consent keys: `@morse/ads-consent-v1`, `@morse/ads-launch-counter-v1`, `@morse/ads-main-reached-v1`.
 
