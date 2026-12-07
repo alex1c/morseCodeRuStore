@@ -49,6 +49,7 @@ import {
 import { wallTimeMs } from '@/src/utils/clock'
 import {
 	displayedEffectiveWpm,
+	selectableDisplayedEffectiveWpm,
 	speedPatchFromEffectiveWpm,
 } from '@/src/features/playback/timingOptions'
 
@@ -713,7 +714,8 @@ export function ReceiveScreen ({ navigation }: Props) {
 								...speedPatchFromEffectiveWpm({
 									characterWpm: settings.characterWpm,
 									effectiveWpm:
-										displayedEffectiveWpm(settings) - 1,
+										selectableDisplayedEffectiveWpm(settings) -
+										1,
 									farnsworthMultiplier:
 										settings.farnsworthMultiplier,
 								}),
@@ -730,7 +732,8 @@ export function ReceiveScreen ({ navigation }: Props) {
 								...speedPatchFromEffectiveWpm({
 									characterWpm: settings.characterWpm,
 									effectiveWpm:
-										displayedEffectiveWpm(settings) + 1,
+										selectableDisplayedEffectiveWpm(settings) +
+										1,
 									farnsworthMultiplier:
 										settings.farnsworthMultiplier,
 								}),

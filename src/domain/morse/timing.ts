@@ -170,20 +170,17 @@ export function resolveEffectiveWpm (input: {
 	effectiveWpm?: number | null
 	minWpm?: number
 }): number {
-	const minWpm = input.minWpm ?? 5
 	if (
 		typeof input.effectiveWpm === 'number' &&
 		Number.isFinite(input.effectiveWpm)
 	) {
-		return Math.max(
-			minWpm,
-			Math.min(input.characterWpm, Math.round(input.effectiveWpm)),
-		)
+		// Stored selectable speeds stay at or above 5; display must not
+		// invent a higher value than the saved choice.
+		return Math.min(input.characterWpm, Math.round(input.effectiveWpm))
 	}
 	return effectiveWpmFromMultiplier(
 		input.characterWpm,
 		input.farnsworthMultiplier,
-		minWpm,
 	)
 }
 
@@ -194,7 +191,6 @@ export function resolveEffectiveWpm (input: {
 export function effectiveWpmFromMultiplier (
 	characterWpm: number,
 	farnsworthMultiplier: number,
-	minWpm = 5,
 ): number {
 	const unitMs = unitMsFromWpm(characterWpm)
 	const multiplier = Math.max(farnsworthMultiplier, 1)
@@ -202,7 +198,28 @@ export function effectiveWpmFromMultiplier (
 		PARIS_UNITS.characters * unitMs +
 		PARIS_UNITS.spacing * unitMs * multiplier
 	const derived = 60_000 / wordMs
-	return Math.max(minWpm, Math.min(characterWpm, Math.round(derived)))
+	const capped = Math.min(characterWpm, derived)
+	// Keep ordinary labels as whole WPM. Below the selectable floor,
+	// show the actual PARIS speed instead of clamping it up to 5.
+	if (capped < 5) {
+		return Number(capped.toFixed(2))
+	}
+	return Math.round(capped)
+}
+
+/** Minimum speed the user can choose. Actual Farnsworth speed may be lower. */
+export const MIN_SELECTABLE_WPM = 5
+
+/** Whole WPM used by steppers and legacy playback decisions. */
+export function selectableEffectiveWpm (input: {
+	characterWpm: number
+	farnsworthMultiplier: number
+	effectiveWpm?: number | null
+}): number {
+	return Math.max(
+		MIN_SELECTABLE_WPM,
+		Math.round(resolveEffectiveWpm(input)),
+	)
 }
 
 /** Keep the legacy multiplier field aligned with character/effective speeds. */

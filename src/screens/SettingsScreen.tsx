@@ -39,6 +39,7 @@ import {
 import { useAppBootstrap } from '@/src/features/bootstrap/AppBootstrap'
 import {
 	displayedEffectiveWpm,
+	selectableDisplayedEffectiveWpm,
 	speedPatchFromEffectiveWpm,
 } from '@/src/features/playback/timingOptions'
 import type { RootStackParamList } from '@/src/navigation/types'
@@ -410,7 +411,7 @@ export function SettingsScreen ({ navigation }: Props) {
 						variant="secondary"
 						accessibilityLabel={t('settings.effectiveDown')}
 						onPress={() => {
-							const current = displayedEffectiveWpm({
+							const current = selectableDisplayedEffectiveWpm({
 								characterWpm: prefs.targetWpm,
 								farnsworthMultiplier: prefs.farnsworthMultiplier,
 								effectiveWpm: prefs.effectiveWpm,
@@ -431,7 +432,7 @@ export function SettingsScreen ({ navigation }: Props) {
 						variant="secondary"
 						accessibilityLabel={t('settings.effectiveUp')}
 						onPress={() => {
-							const current = displayedEffectiveWpm({
+							const current = selectableDisplayedEffectiveWpm({
 								characterWpm: prefs.targetWpm,
 								farnsworthMultiplier: prefs.farnsworthMultiplier,
 								effectiveWpm: prefs.effectiveWpm,

@@ -30,6 +30,7 @@ import {
 } from '@/src/features/receive'
 import {
 	displayedEffectiveWpm,
+	selectableDisplayedEffectiveWpm,
 	speedPatchFromEffectiveWpm,
 } from '@/src/features/playback/timingOptions'
 import { useAppBootstrap } from '@/src/features/bootstrap/AppBootstrap'
@@ -111,6 +112,7 @@ export function KochScreen ({ navigation }: Props) {
 		? (getSymbolById(nextId)?.character ?? null)
 		: null
 	const effectiveWpm = displayedEffectiveWpm(settings)
+	const selectableWpm = selectableDisplayedEffectiveWpm(settings)
 
 	const start = async () => {
 		const sessionSettings: ReceiveSettings = {
@@ -129,8 +131,9 @@ export function KochScreen ({ navigation }: Props) {
 		navigation.navigate('ReceiveSession', {
 			settings: {
 				...sessionSettings,
-				// Koch sessions use PARIS spacing from the displayed effective speed.
-				effectiveWpm: displayedEffectiveWpm(settings),
+				// Koch playback stays on the previous selectable whole WPM.
+				// The label may show a lower actual Farnsworth speed.
+				effectiveWpm: selectableDisplayedEffectiveWpm(settings),
 			},
 			symbolPool: pool,
 			seed: wallTimeMs() % 1_000_000,
@@ -211,7 +214,7 @@ export function KochScreen ({ navigation }: Props) {
 								RECEIVE_WPM_MAX,
 							)
 							const nextEffective = Math.min(
-								effectiveWpm,
+								selectableWpm,
 								characterWpm,
 							)
 							void persist({
@@ -258,7 +261,7 @@ export function KochScreen ({ navigation }: Props) {
 								...settings,
 								...speedPatchFromEffectiveWpm({
 									characterWpm: settings.characterWpm,
-									effectiveWpm: effectiveWpm - 1,
+									effectiveWpm: selectableWpm - 1,
 									farnsworthMultiplier:
 										settings.farnsworthMultiplier,
 								}),
@@ -274,7 +277,7 @@ export function KochScreen ({ navigation }: Props) {
 								...settings,
 								...speedPatchFromEffectiveWpm({
 									characterWpm: settings.characterWpm,
-									effectiveWpm: effectiveWpm + 1,
+									effectiveWpm: selectableWpm + 1,
 									farnsworthMultiplier:
 										settings.farnsworthMultiplier,
 								}),

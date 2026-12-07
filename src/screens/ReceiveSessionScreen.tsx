@@ -81,6 +81,7 @@ import {
 } from '@/src/storage'
 import {
 	displayedEffectiveWpm,
+	selectableDisplayedEffectiveWpm,
 	playbackTimingFromSettings,
 	speedPatchFromEffectiveWpm,
 } from '@/src/features/playback/timingOptions'
@@ -1158,7 +1159,9 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 								speedPatchFromEffectiveWpm({
 									characterWpm: settings.characterWpm,
 									effectiveWpm:
-										displayedEffectiveWpm(settings) - 1,
+										selectableDisplayedEffectiveWpm(
+											settings,
+										) - 1,
 									farnsworthMultiplier:
 										settings.farnsworthMultiplier,
 								}),
@@ -1176,7 +1179,9 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 								speedPatchFromEffectiveWpm({
 									characterWpm: settings.characterWpm,
 									effectiveWpm:
-										displayedEffectiveWpm(settings) + 1,
+										selectableDisplayedEffectiveWpm(
+											settings,
+										) + 1,
 									farnsworthMultiplier:
 										settings.farnsworthMultiplier,
 								}),

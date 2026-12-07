@@ -11,9 +11,14 @@ import {
 	createTimingModelFromEffectiveWpm,
 	durationMsFromUnits,
 	resolveEffectiveWpm,
+	selectableEffectiveWpm,
 	unitMsFromWpm,
 } from '@/src/domain/morse'
-import { playbackTimingFromSettings } from '@/src/features/playback/timingOptions'
+import {
+	displayedEffectiveWpm,
+	playbackTimingFromSettings,
+	selectableDisplayedEffectiveWpm,
+} from '@/src/features/playback/timingOptions'
 
 describe('international Morse timing constants', () => {
 	test('uses standard unit ratios', () => {
@@ -171,6 +176,68 @@ describe('PARIS Farnsworth effective WPM', () => {
 			}),
 		).toBe(10)
 		expect(legacy.effectiveWpm).toBe(14)
+	})
+
+	test('shows actual PARIS speed below the selectable minimum', () => {
+		const settings = {
+			characterWpm: 5,
+			farnsworthMultiplier: 3,
+		}
+		const model = createTimingModel(settings)
+		const unitMs = unitMsFromWpm(5)
+		const wordMs =
+			PARIS_UNITS.characters * unitMs +
+			PARIS_UNITS.spacing * unitMs * 3
+		const actual = Number((60_000 / wordMs).toFixed(2))
+
+		expect(actual).toBe(2.84)
+		expect(model.effectiveWpm).toBe(actual)
+		expect(resolveEffectiveWpm(settings)).toBe(actual)
+		expect(displayedEffectiveWpm(settings)).toBe(actual)
+		expect(selectableEffectiveWpm(settings)).toBe(5)
+		expect(selectableDisplayedEffectiveWpm(settings)).toBe(5)
+
+		// Legacy playback still stretches gaps by the stored multiplier.
+		expect(model.letterGapMs).toBe(Math.round(3 * unitMs * 3))
+		expect(model.wordGapMs).toBe(Math.round(7 * unitMs * 3))
+		expect(
+			playbackTimingFromSettings({
+				...settings,
+				toneFrequencyHz: 600,
+			}).effectiveWpm,
+		).toBeUndefined()
+
+		const timeline = buildTimelineForText('PARIS', {
+			alphabet: 'LATIN',
+			characterWpm: 5,
+			farnsworthMultiplier: 3,
+		})
+		const letterGap = timeline.events.find(
+			(event) => event.type === 'silence' && event.reason === 'letter',
+		)
+		expect(letterGap?.durationMs).toBe(model.letterGapMs)
+	})
+
+	test('keeps ordinary Farnsworth speeds on whole WPM labels', () => {
+		expect(
+			resolveEffectiveWpm({
+				characterWpm: 12,
+				farnsworthMultiplier: 1.5,
+			}),
+		).toBe(10)
+		expect(
+			resolveEffectiveWpm({
+				characterWpm: 20,
+				farnsworthMultiplier: 2,
+			}),
+		).toBe(14)
+		expect(
+			resolveEffectiveWpm({
+				characterWpm: 20,
+				farnsworthMultiplier: 1,
+				effectiveWpm: 12,
+			}),
+		).toBe(12)
 	})
 })
 

@@ -4,7 +4,11 @@
  * user saves an explicit effective WPM.
  */
 
-import { resolveEffectiveWpm } from '@/src/domain/morse'
+import {
+	MIN_SELECTABLE_WPM,
+	resolveEffectiveWpm,
+	selectableEffectiveWpm,
+} from '@/src/domain/morse'
 
 export type StoredSpeedSettings = {
 	characterWpm: number
@@ -27,6 +31,15 @@ export function displayedEffectiveWpm (settings: {
 	effectiveWpm?: number | null
 }): number {
 	return resolveEffectiveWpm(settings)
+}
+
+/** Selectable whole WPM for steppers; never raises the displayed actual speed. */
+export function selectableDisplayedEffectiveWpm (settings: {
+	characterWpm: number
+	farnsworthMultiplier: number
+	effectiveWpm?: number | null
+}): number {
+	return selectableEffectiveWpm(settings)
 }
 
 /**
@@ -65,7 +78,7 @@ export function speedPatchFromEffectiveWpm (input: {
 } {
 	const characterWpm = input.characterWpm
 	const effectiveWpm = Math.max(
-		5,
+		MIN_SELECTABLE_WPM,
 		Math.min(characterWpm, Math.round(input.effectiveWpm)),
 	)
 	return {
