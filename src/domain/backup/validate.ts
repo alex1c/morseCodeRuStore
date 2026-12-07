@@ -31,6 +31,10 @@ import {
 	type TransmitSymbolStatsMap,
 } from '@/src/features/transmit'
 import {
+	normalizeKochProgress,
+	type KochProgressState,
+} from '@/src/domain/koch'
+import {
 	BACKUP_APP,
 	BACKUP_FORMAT,
 	BACKUP_READ_ERROR,
@@ -425,6 +429,9 @@ export function normalizeBackupPayload (
 		sessionHistory: normalizeSessionHistory(p.sessionHistory),
 		daily: normalizeDaily(p.daily),
 		toolSettings: normalizeToolSettings(p.toolSettings),
+		...(p.koch
+			? { koch: normalizeKochProgress(p.koch as Partial<KochProgressState>) }
+			: {}),
 	}
 }
 

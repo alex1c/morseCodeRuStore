@@ -56,7 +56,9 @@ export const KOCH_LATIN_ORDER: readonly string[] = [
 
 /**
  * Russian Koch order mapped from the Latin sequence, then unique letters.
- * Ё shares Е's code and is added after Е so both glyphs stay available.
+ * Ё shares Е's Morse code, so Koch listening keeps Е only.
+ * The course still teaches Ё as a glyph; Koch never asks the learner
+ * to distinguish Е and Ё by ear.
  */
 export const KOCH_RU_ORDER: readonly string[] = [
 	'ru-k',
@@ -75,7 +77,6 @@ export const KOCH_RU_ORDER: readonly string[] = [
 	'ru-n',
 	'ru-j',
 	'ru-e',
-	'ru-yo',
 	'ru-f',
 	'digit-0',
 	'ru-y',

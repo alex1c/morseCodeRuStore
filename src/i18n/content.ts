@@ -5,6 +5,7 @@
 
 import { LEARNING_TOPICS, type LearningTopic } from '@/src/domain/learning-guide'
 import type { Course, Lesson } from '@/src/domain/learning'
+import { getSymbolById } from '@/src/domain/morse'
 
 import type { DailyMasteryLevel } from '@/src/domain/daily'
 import { getActiveStoreId } from '@/src/config/active-store'
@@ -87,26 +88,63 @@ export function localizedLessonGroup (
 	return createTranslator(locale)(GROUP_KEYS[group])
 }
 
+const SPECIAL_LESSON_KEYS: Record<string, MessageKey> = {
+	'latin-lesson-digits-1': 'course.digitsLow',
+	'latin-lesson-digits-2': 'course.digitsHigh',
+	'latin-lesson-punct-1': 'course.punctPeriod',
+	'latin-lesson-punct-2': 'course.punctSlash',
+	'latin-lesson-punct-3': 'course.punctMinus',
+	'latin-lesson-punct-4': 'course.punctColon',
+	'ru-lesson-digits-1': 'course.digitsLow',
+	'ru-lesson-digits-2': 'course.digitsHigh',
+	'ru-lesson-punct-1': 'course.punctPeriod',
+	'ru-lesson-punct-2': 'course.punctSlash',
+	'ru-lesson-punct-3': 'course.punctMinus',
+	'ru-lesson-punct-4': 'course.punctColon',
+}
+
+function lessonSymbols (lesson: Lesson, andWord: string): string {
+	const chars = lesson.newSymbolIds.map(
+		(id) => getSymbolById(id)?.character ?? id,
+	)
+	if (chars.length <= 1) {
+		return chars[0] ?? ''
+	}
+	if (chars.length === 2) {
+		return `${chars[0]} ${andWord} ${chars[1]}`
+	}
+	return `${chars.slice(0, -1).join(', ')} ${andWord} ${chars[chars.length - 1]}`
+}
+
 /**
- * Localizes a lesson title without changing the lesson id.
- * Character names inside the stored title stay as studied symbols.
+ * Localizes a lesson title from the stable lesson id and new symbols.
+ * Stored Russian/English titles stay in domain data and are not rewritten.
  */
 export function localizedLessonTitle (
 	lesson: Lesson,
 	locale: AppLocale,
 ): string {
 	const t = createTranslator(locale)
-	const title = lesson.title
-	if (locale === 'ru') {
-		return title
+	const special = SPECIAL_LESSON_KEYS[lesson.id]
+	if (special) {
+		return t(special)
 	}
-	if (title.startsWith('Урок ')) {
-		return title.replace(/^Урок /, `${t('nav.lesson')} `)
+	const numbered = lesson.id.match(/-lesson-(\d+)$/)
+	if (!numbered) {
+		return lesson.title
 	}
-	if (title.startsWith('Lesson ')) {
-		return title.replace(/^Lesson /, `${t('nav.lesson')} `)
+	const base = t('course.lessonNumber', {
+		lesson: t('nav.lesson'),
+		n: numbered[1],
+		symbols: lessonSymbols(lesson, t('course.and')),
+	})
+	if (lesson.id.endsWith('-lesson-7')) {
+		return `${base} — ${t('course.pairsGroups')}`
 	}
-	return title
+	if (lesson.id.endsWith('-lesson-8')) {
+		return `${base} — ${t('course.shortWords')}`
+	}
+	return base
 }
 
 const TOPIC_KEYS: Record<

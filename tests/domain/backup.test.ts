@@ -28,8 +28,10 @@ import {
 	getToolSettings,
 	getTransmitSettings,
 	getTransmitStatsMap,
+	getKochProgress,
 	getUserPreferences,
 	resetStorageMigrationFlag,
+	saveKochProgress,
 	saveLearningProgress,
 	saveUserPreferences,
 	updateUserPreferences,
@@ -89,6 +91,7 @@ describe('backup export payload', () => {
 		const payload = await buildBackupPayload()
 		expect(Object.keys(payload).sort()).toEqual([
 			'daily',
+			'koch',
 			'preferences',
 			'progress',
 			'receiveSettings',
@@ -282,6 +285,42 @@ describe('backup restore', () => {
 
 		const tools = await getToolSettings()
 		expect(tools.outputMode).toBe('audio')
+	})
+
+	test('exports and restores Koch progress through the existing backup', async () => {
+		await saveKochProgress({
+			RU: { unlockedCount: 6 },
+			LATIN: { unlockedCount: 4 },
+		})
+		const exported = await createBackupDocument()
+		expect(exported.payload.koch).toEqual({
+			RU: { unlockedCount: 6 },
+			LATIN: { unlockedCount: 4 },
+		})
+
+		await saveKochProgress({
+			RU: { unlockedCount: 2 },
+			LATIN: { unlockedCount: 2 },
+		})
+		const restored = await restoreFromBackupObject(exported)
+		expect(restored.ok).toBe(true)
+		expect(await getKochProgress()).toEqual({
+			RU: { unlockedCount: 6 },
+			LATIN: { unlockedCount: 4 },
+		})
+	})
+
+	test('old backups without Koch leave current Koch progress unchanged', async () => {
+		await saveKochProgress({
+			RU: { unlockedCount: 5 },
+			LATIN: { unlockedCount: 3 },
+		})
+		const result = await restoreFromBackupObject(minimalValidBackup())
+		expect(result.ok).toBe(true)
+		expect(await getKochProgress()).toEqual({
+			RU: { unlockedCount: 5 },
+			LATIN: { unlockedCount: 3 },
+		})
 	})
 
 	test('restoreFromJsonString rejects invalid payload without writing', async () => {

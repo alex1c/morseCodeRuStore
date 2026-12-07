@@ -68,6 +68,7 @@ export {
 	durationMsFromUnits,
 	farnsworthMultiplierFromSpeeds,
 	multiplierFromEffectiveWpm,
+	effectiveWpmFromMultiplier,
 	resolveEffectiveWpm,
 	unitMsFromWpm,
 	type CreateTimingModelInput,

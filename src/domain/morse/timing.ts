@@ -102,7 +102,10 @@ export function createTimingModel (
 	return {
 		characterWpm,
 		farnsworthMultiplier,
-		effectiveWpm: characterWpm,
+		effectiveWpm: effectiveWpmFromMultiplier(
+			characterWpm,
+			farnsworthMultiplier,
+		),
 		unitMs,
 		dotMs: durationMsFromUnits(TIMING_UNITS.dot, unitMs),
 		dashMs: durationMsFromUnits(TIMING_UNITS.dash, unitMs),
@@ -177,8 +180,29 @@ export function resolveEffectiveWpm (input: {
 			Math.min(input.characterWpm, Math.round(input.effectiveWpm)),
 		)
 	}
-	const derived = input.characterWpm / Math.max(input.farnsworthMultiplier, 1)
-	return Math.max(minWpm, Math.min(input.characterWpm, Math.round(derived)))
+	return effectiveWpmFromMultiplier(
+		input.characterWpm,
+		input.farnsworthMultiplier,
+		minWpm,
+	)
+}
+
+/**
+ * Overall PARIS speed produced by a legacy Farnsworth multiplier.
+ * Character elements stay at characterWpm; only the 19 spacing units stretch.
+ */
+export function effectiveWpmFromMultiplier (
+	characterWpm: number,
+	farnsworthMultiplier: number,
+	minWpm = 5,
+): number {
+	const unitMs = unitMsFromWpm(characterWpm)
+	const multiplier = Math.max(farnsworthMultiplier, 1)
+	const wordMs =
+		PARIS_UNITS.characters * unitMs +
+		PARIS_UNITS.spacing * unitMs * multiplier
+	const derived = 60_000 / wordMs
+	return Math.max(minWpm, Math.min(characterWpm, Math.round(derived)))
 }
 
 /** Keep the legacy multiplier field aligned with character/effective speeds. */

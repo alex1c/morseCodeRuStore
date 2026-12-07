@@ -169,7 +169,8 @@ describe('PARIS Farnsworth effective WPM', () => {
 				characterWpm: 12,
 				farnsworthMultiplier: 1.5,
 			}),
-		).toBe(8)
+		).toBe(10)
+		expect(legacy.effectiveWpm).toBe(14)
 	})
 })
 

@@ -16,6 +16,7 @@ import type {
 	TransmitSettings,
 	TransmitSymbolStatsMap,
 } from '@/src/features/transmit'
+import type { KochProgressState } from '@/src/domain/koch'
 
 /** Discriminator — restore must not rely on filename alone. */
 export const BACKUP_FORMAT = 'morse-code-trainer-backup' as const
@@ -44,6 +45,8 @@ export type BackupPayload = {
 	sessionHistory: SessionHistoryState
 	daily: DailyState
 	toolSettings: ToolSettings
+	/** Optional so schema v1 backups without Koch still restore. */
+	koch?: KochProgressState
 }
 
 export type MorseBackupDocument = {

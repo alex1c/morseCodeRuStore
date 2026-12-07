@@ -28,6 +28,7 @@ import {
 	getToolSettings,
 	getTransmitSettings,
 	getTransmitStatsMap,
+	getKochProgress,
 	getUserPreferences,
 	readStorageSnapshot,
 	resetStorageMigrationFlag,
@@ -38,6 +39,7 @@ import {
 	saveTransmitStatsMap,
 	saveKochProgress,
 	saveUserPreferences,
+	KOCH_PROGRESS_STORAGE_KEY,
 	STORAGE_KEYS,
 	STORAGE_SCHEMA_VERSION,
 } from '@/src/storage'
@@ -75,6 +77,7 @@ export async function buildBackupPayload (): Promise<BackupPayload> {
 		sessionHistory,
 		daily,
 		toolSettings,
+		koch,
 	] = await Promise.all([
 		getUserPreferences(),
 		getLearningProgress(),
@@ -85,6 +88,7 @@ export async function buildBackupPayload (): Promise<BackupPayload> {
 		getSessionHistory(),
 		getDailyState(),
 		getToolSettings(),
+		getKochProgress(),
 	])
 	return {
 		preferences,
@@ -96,6 +100,7 @@ export async function buildBackupPayload (): Promise<BackupPayload> {
 		sessionHistory,
 		daily,
 		toolSettings,
+		koch,
 	}
 }
 
@@ -175,6 +180,9 @@ function payloadToStorageEntries (
 		[STORAGE_KEYS.sessionHistory, JSON.stringify(payload.sessionHistory)],
 		[STORAGE_KEYS.daily, JSON.stringify(payload.daily)],
 		[STORAGE_KEYS.toolSettings, JSON.stringify(payload.toolSettings)],
+		...(payload.koch
+			? [[KOCH_PROGRESS_STORAGE_KEY, JSON.stringify(payload.koch)] as [string, string]]
+			: []),
 	]
 }
 
@@ -186,7 +194,7 @@ async function restoreSnapshotMap (
 ): Promise<void> {
 	const toSet: [string, string][] = []
 	const toRemove: string[] = []
-	for (const key of Object.values(STORAGE_KEYS)) {
+	for (const key of [...Object.values(STORAGE_KEYS), KOCH_PROGRESS_STORAGE_KEY]) {
 		const value = snapshot[key]
 		if (value == null) {
 			toRemove.push(key)

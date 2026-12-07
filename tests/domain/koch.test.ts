@@ -39,11 +39,20 @@ describe('Koch character order', () => {
 	test('maps the same Morse sequence onto Russian letters', () => {
 		expect(kochSymbolPool('RU', 2)).toEqual(['ru-k', 'ru-m'])
 		expect(KOCH_RU_ORDER[0]).toBe('ru-k')
-		expect(KOCH_RU_ORDER).toContain('ru-yo')
+		expect(KOCH_RU_ORDER).not.toContain('ru-yo')
 		expect(KOCH_RU_ORDER).toContain('ru-ch')
 		for (const id of KOCH_RU_ORDER) {
 			expect(getSymbolById(id)).toBeTruthy()
 		}
+	})
+
+	test('never unlocks two Russian Koch answers with the same Morse code', () => {
+		const patterns = KOCH_RU_ORDER.map((id) => {
+			const symbol = getSymbolById(id)
+			return symbol?.code.map((element) => (element === 'dot' ? '.' : '-')).join('')
+		})
+		expect(new Set(patterns).size).toBe(patterns.length)
+		expect(kochSymbolPool('RU', KOCH_RU_ORDER.length)).not.toContain('ru-yo')
 	})
 })
 

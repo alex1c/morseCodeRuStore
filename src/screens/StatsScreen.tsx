@@ -40,6 +40,7 @@ import {
 } from '@/src/storage'
 import { spacing, typography, useTheme } from '@/src/theme'
 import {
+	localizedCourseTitle,
 	localizedLessonTitle,
 	useOptionalI18n,
 	type AppLocale,
@@ -427,7 +428,7 @@ export function StatsScreen ({ navigation }: Props) {
 					{t('stats.courseProgress')}
 				</Text>
 				<Text style={[styles.body, { color: colors.textPrimary }]}>
-					{course?.title ?? t('nav.course')}
+					{course ? localizedCourseTitle(course, locale) : t('nav.course')}
 				</Text>
 				<Text style={[styles.meta, { color: colors.textSecondary }]}>
 					{t('stats.knownOf', { known: knownLetters, total: letterTotal })}

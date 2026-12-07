@@ -109,7 +109,7 @@ export function resetStorageMigrationFlagForTests (): void {
 export async function readStorageSnapshot (): Promise<
 	Record<string, string | null>
 > {
-	const keys = Object.values(STORAGE_KEYS)
+	const keys = [...Object.values(STORAGE_KEYS), KOCH_PROGRESS_STORAGE_KEY]
 	const pairs = await AsyncStorage.multiGet(keys)
 	const snapshot: Record<string, string | null> = {}
 	for (const [key, value] of pairs) {
