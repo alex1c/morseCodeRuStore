@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Compose Google Play phone screenshots (1080x1920) with localized captions.
+"""Compose Google Play phone screenshots (1080x1920).
 
-Design system (G3.1.2):
-- Actual app UI dominates; caption band stays under ~20% of height.
-- Navy ForestMusic caption band; no fake UI.
-- Crop status bar and demo ad / system nav from masters.
+Design system after G3.1.2 visual review:
+- Full navy canvas #0A1630 with gold accents #FFC65A.
+- Large marketing headline in 1-2 lines; layout stays fixed for all locales.
+- Real cropped UI sits in a minimalist smartphone frame.
+- Useful app chrome is shown as large as the frame allows.
 """
 
 from __future__ import annotations
@@ -18,17 +19,26 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 NAVY = (10, 22, 48)  # #0A1630
-NAVY_ACCENT = (24, 78, 132)
-BG = (244, 247, 246)  # #F4F7F6
+NAVY_FRAME = (18, 34, 68)
+GOLD = (255, 198, 90)  # #FFC65A
 WHITE = (255, 255, 255)
 
 OUT_W = 1080
 OUT_H = 1920
-CAPTION_H = 220
-UI_GAP = 12
-UI_TOP = CAPTION_H + UI_GAP
-UI_BOTTOM = OUT_H - 16
-UI_SIDE = 16
+
+# Fixed headline band so long translations keep the same phone geometry.
+HEADLINE_TOP = 64
+HEADLINE_BOTTOM = 332
+HEADLINE_SIDE = 72
+HEADLINE_MAX_LINES = 2
+
+PHONE_TOP = 360
+PHONE_BOTTOM = 1884
+PHONE_SIDE = 48
+BEZEL = 14
+BEZEL_TOP = 30
+SCREEN_RADIUS = 42
+FRAME_RADIUS = 56
 
 
 def load_captions(path: Path) -> dict:
@@ -37,10 +47,11 @@ def load_captions(path: Path) -> dict:
 
 
 def find_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-	"""Prefer a Unicode-capable bold font available on Windows."""
+	"""Prefer a Unicode-capable bold font for all 10 locales."""
 	candidates = [
 		r'C:\Windows\Fonts\segoeuib.ttf',
 		r'C:\Windows\Fonts\arialbd.ttf',
+		r'C:\Windows\Fonts\calibrib.ttf',
 		r'C:\Windows\Fonts\arial.ttf',
 		r'C:\Windows\Fonts\segoeui.ttf',
 	]
@@ -74,18 +85,62 @@ def wrap_text(
 	return lines
 
 
+def fit_headline(
+	draw: ImageDraw.ImageDraw,
+	text: str,
+	max_width: int,
+) -> tuple[ImageFont.ImageFont, list[str], int]:
+	"""Keep the headline large, but never exceed two lines."""
+	font_size = 78
+	while font_size >= 40:
+		font = find_font(font_size)
+		lines = wrap_text(draw, text, font, max_width)
+		if len(lines) <= HEADLINE_MAX_LINES:
+			return font, lines, font_size
+		font_size -= 2
+	font = find_font(40)
+	return font, wrap_text(draw, text, font, max_width)[:HEADLINE_MAX_LINES], 40
+
+
+def _row_is_demo_banner(img: Image.Image, y: int) -> bool:
+	"""Detect the yellow demo-ad strip without depending on banner copy."""
+	w, _ = img.size
+	yellow = 0
+	samples = 0
+	px = img.load()
+	for x in range(0, w, 12):
+		r, g, b = px[x, y][:3]
+		samples += 1
+		# Yandex demo creatives use a bright yellow promo tile, not a flat banner.
+		if r > 200 and g > 150 and b < 120 and r > b + 70:
+			yellow += 1
+	return samples > 0 and yellow / samples >= 0.08
+
+
 def detect_content_crop(img: Image.Image) -> tuple[int, int, int, int]:
-	"""Crop status bar, demo banner and system nav from 1080x1920 masters."""
+	"""Crop status bar and bottom system/ad chrome, keep useful UI."""
 	w, h = img.size
-	top = 72 if h >= 1900 else 0
-	bottom_cut = 420 if h >= 1900 else 0
-	if h >= 2300:
-		bottom_cut = 560
-	return (0, top, w, h - bottom_cut)
+	top = 88 if h >= 1800 else 0
+	bottom = h
+	# Find the demo banner before dropping system navigation. The yellow
+	# promo tile sits above the gesture bar and is easy to miss after a
+	# shallow nav crop.
+	scan_from = max(top, h - 420)
+	banner_rows = [
+		y for y in range(h - 1, scan_from, -2) if _row_is_demo_banner(img, y)
+	]
+	if banner_rows:
+		# Use the highest yellow promo row; white gaps inside the creative
+		# must not stop the crop early.
+		bottom = max(top + 200, min(banner_rows) - 12)
+	else:
+		# No banner: only remove the gesture / 3-button strip.
+		bottom -= 108 if h >= 1800 else 0
+	return (0, top, w, bottom)
 
 
-def fit_ui_into_panel(ui: Image.Image, max_w: int, max_h: int) -> Image.Image:
-	"""Scale UI to fit panel without stretching."""
+def fit_ui_into_screen(ui: Image.Image, max_w: int, max_h: int) -> Image.Image:
+	"""Scale UI to fill the phone screen without stretching."""
 	uw, uh = ui.size
 	scale = min(max_w / uw, max_h / uh)
 	nw = max(1, int(round(uw * scale)))
@@ -93,73 +148,95 @@ def fit_ui_into_panel(ui: Image.Image, max_w: int, max_h: int) -> Image.Image:
 	return ui.resize((nw, nh), Image.Resampling.LANCZOS)
 
 
-def compose_one(raw_path: Path, caption: str, out_path: Path) -> dict:
-	raw = Image.open(raw_path).convert('RGB')
-	ui = raw.crop(detect_content_crop(raw))
-
-	canvas = Image.new('RGB', (OUT_W, OUT_H), BG)
+def draw_headline(canvas: Image.Image, caption: str) -> dict:
 	draw = ImageDraw.Draw(canvas)
-	draw.rectangle((0, 0, OUT_W, CAPTION_H), fill=NAVY)
-	draw.rectangle((0, CAPTION_H - 8, OUT_W, CAPTION_H), fill=NAVY_ACCENT)
-
-	font_size = 52
-	font = find_font(font_size)
-	max_text_w = OUT_W - 80
-	lines = wrap_text(draw, caption, font, max_text_w)
-	while (len(lines) > 2 or font_size > 48) and font_size > 36:
-		trial_font = find_font(font_size - 2)
-		trial_lines = wrap_text(draw, caption, trial_font, max_text_w)
-		font_size -= 2
-		font = trial_font
-		lines = trial_lines
-		if len(lines) <= 2 and font_size <= 48:
-			break
-
-	line_heights = []
+	max_width = OUT_W - 2 * HEADLINE_SIDE
+	font, lines, font_size = fit_headline(draw, caption, max_width)
+	gap = 12
+	heights = []
 	total_h = 0
 	for line in lines:
 		bbox = draw.textbbox((0, 0), line, font=font)
 		lh = bbox[3] - bbox[1]
-		line_heights.append(lh)
+		heights.append(lh)
 		total_h += lh
-	gap = 10
 	total_h += gap * (len(lines) - 1)
-	y = (CAPTION_H - 8 - total_h) // 2
+	y = HEADLINE_TOP + max(0, (HEADLINE_BOTTOM - HEADLINE_TOP - total_h - 28) // 2)
 	for i, line in enumerate(lines):
 		bbox = draw.textbbox((0, 0), line, font=font)
 		tw = bbox[2] - bbox[0]
 		x = (OUT_W - tw) // 2
 		draw.text((x, y), line, font=font, fill=WHITE)
-		y += line_heights[i] + gap
+		y += heights[i] + gap
+	# Gold accent rule keeps every locale on the same visual rhythm.
+	rule_w = 168
+	rule_y = HEADLINE_BOTTOM - 18
+	draw.rounded_rectangle(
+		((OUT_W - rule_w) // 2, rule_y, (OUT_W + rule_w) // 2, rule_y + 6),
+		radius=3,
+		fill=GOLD,
+	)
+	return {
+		'lines': lines,
+		'font_size': font_size,
+		'line_count': len(lines),
+	}
 
-	panel_w = OUT_W - 2 * UI_SIDE
-	panel_h = UI_BOTTOM - UI_TOP
-	fitted = fit_ui_into_panel(ui, panel_w, panel_h)
+
+def draw_phone_frame(canvas: Image.Image, ui: Image.Image) -> tuple[int, int, int, int]:
+	"""Place the cropped UI inside a thin smartphone bezel."""
+	frame = (
+		PHONE_SIDE,
+		PHONE_TOP,
+		OUT_W - PHONE_SIDE,
+		PHONE_BOTTOM,
+	)
+	draw = ImageDraw.Draw(canvas)
+	draw.rounded_rectangle(frame, radius=FRAME_RADIUS, fill=NAVY_FRAME)
+	draw.rounded_rectangle(frame, radius=FRAME_RADIUS, outline=GOLD, width=4)
+
+	screen = (
+		frame[0] + BEZEL,
+		frame[1] + BEZEL_TOP,
+		frame[2] - BEZEL,
+		frame[3] - BEZEL,
+	)
+	screen_w = screen[2] - screen[0]
+	screen_h = screen[3] - screen[1]
+	fitted = fit_ui_into_screen(ui, screen_w, screen_h)
 	fw, fh = fitted.size
-	ox = UI_SIDE + (panel_w - fw) // 2
-	oy = UI_TOP
-	if oy + fh > UI_BOTTOM:
-		oy = max(UI_TOP, UI_BOTTOM - fh)
+	ox = screen[0] + (screen_w - fw) // 2
+	oy = screen[1]
 
-	shadow = Image.new('RGBA', (fw + 12, fh + 12), (0, 0, 0, 0))
-	sdraw = ImageDraw.Draw(shadow)
-	sdraw.rounded_rectangle(
-		(6, 6, fw + 6, fh + 6),
-		radius=22,
-		fill=(10, 22, 48, 36),
+	# Dark screen well behind the real UI, then rounded clip.
+	well = Image.new('RGB', (screen_w, screen_h), (244, 247, 246))
+	well.paste(fitted, ((screen_w - fw) // 2, 0))
+	mask = Image.new('L', (screen_w, screen_h), 0)
+	ImageDraw.Draw(mask).rounded_rectangle(
+		(0, 0, screen_w, screen_h),
+		radius=SCREEN_RADIUS,
+		fill=255,
 	)
-	canvas.paste(
-		Image.alpha_composite(
-			Image.new('RGBA', shadow.size, (0, 0, 0, 0)),
-			shadow,
-		).convert('RGB'),
-		(ox - 6, oy - 2),
-		shadow.split()[-1],
-	)
+	canvas.paste(well, (screen[0], screen[1]), mask)
 
-	mask = Image.new('L', (fw, fh), 0)
-	ImageDraw.Draw(mask).rounded_rectangle((0, 0, fw, fh), radius=20, fill=255)
-	canvas.paste(fitted, (ox, oy), mask)
+	# Minimal speaker slit sits in the top bezel, above the real UI.
+	slit_w = 88
+	slit_y = frame[1] + 12
+	draw.rounded_rectangle(
+		((OUT_W - slit_w) // 2, slit_y, (OUT_W + slit_w) // 2, slit_y + 6),
+		radius=3,
+		fill=GOLD,
+	)
+	return (ox, oy, fw, fh)
+
+
+def compose_one(raw_path: Path, caption: str, out_path: Path) -> dict:
+	raw = Image.open(raw_path).convert('RGB')
+	ui = raw.crop(detect_content_crop(raw))
+
+	canvas = Image.new('RGB', (OUT_W, OUT_H), NAVY)
+	headline = draw_headline(canvas, caption)
+	draw_phone_frame(canvas, ui)
 
 	out_path.parent.mkdir(parents=True, exist_ok=True)
 	rgb = canvas.convert('RGB')
@@ -171,9 +248,31 @@ def compose_one(raw_path: Path, caption: str, out_path: Path) -> dict:
 		'height': OUT_H,
 		'mode': 'RGB',
 		'caption': caption,
-		'caption_ratio': round(CAPTION_H / OUT_H, 3),
+		'headline_lines': headline['lines'],
+		'headline_size': headline['font_size'],
 		'size_kb': round(out_path.stat().st_size / 1024, 2),
 	}
+
+
+def measure_captions(data: dict) -> list[dict]:
+	"""Check that every locale headline fits the shared 1-2 line band."""
+	probe = Image.new('RGB', (OUT_W, OUT_H), NAVY)
+	draw = ImageDraw.Draw(probe)
+	rows = []
+	max_width = OUT_W - 2 * HEADLINE_SIDE
+	for slot in data['meta']['slots']:
+		for locale in data['meta']['locales']:
+			caption = data['captions'][slot][locale]
+			font, lines, size = fit_headline(draw, caption, max_width)
+			rows.append({
+				'slot': slot,
+				'locale': locale,
+				'caption': caption,
+				'lines': lines,
+				'font_size': size,
+				'ok': len(lines) <= HEADLINE_MAX_LINES,
+			})
+	return rows
 
 
 def main() -> int:
@@ -191,8 +290,19 @@ def main() -> int:
 	)
 	parser.add_argument('--locale', action='append', dest='locales')
 	parser.add_argument('--slot', action='append', dest='slots')
+	parser.add_argument(
+		'--measure-captions',
+		action='store_true',
+		help='Print headline fit for all locales without writing images',
+	)
 	args = parser.parse_args()
 	data = load_captions(args.captions)
+	if args.measure_captions:
+		rows = measure_captions(data)
+		bad = [row for row in rows if not row['ok']]
+		print(json.dumps({'checked': len(rows), 'overflow': bad}, ensure_ascii=False, indent=2))
+		return 1 if bad else 0
+
 	slots = args.slots or data['meta']['slots']
 	locales = args.locales
 	if not locales:
@@ -212,7 +322,11 @@ def main() -> int:
 			out = args.out_root / locale / f'{slot}.png'
 			info = compose_one(raw, caption, out)
 			results.append(info)
-			print(f'OK {locale}/{slot} -> {out} ({info["size_kb"]} KB)')
+			print(
+				f'OK {locale}/{slot} -> {out} '
+				f'({info["size_kb"]} KB, {info["headline_size"]}px, '
+				f'{len(info["headline_lines"])} lines)'
+			)
 
 	if errors:
 		for e in errors:

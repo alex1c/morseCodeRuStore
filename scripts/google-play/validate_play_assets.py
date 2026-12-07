@@ -2,7 +2,7 @@
 """Validate Google Play visual assets (dimensions, mode, size, naming).
 
 Automated checks do NOT equal visual verification.
-G3.1.2 requires the EN pilot set only.
+G3.1.4 validates the full 10-locale screenshot pack.
 """
 
 from __future__ import annotations
@@ -81,6 +81,25 @@ def check_feature(path: Path) -> dict:
 	}
 
 
+def _has_demo_banner(im: Image.Image) -> bool:
+	"""Reject leftover yellow demo-ad strips in framed marketing shots."""
+	rgb = im.convert('RGB')
+	w, h = rgb.size
+	px = rgb.load()
+	yellow_rows = 0
+	for y in range(int(h * 0.72), h, 4):
+		yellow = 0
+		samples = 0
+		for x in range(0, w, 16):
+			r, g, b = px[x, y]
+			samples += 1
+			if r > 200 and g > 150 and b < 120 and r > b + 70:
+				yellow += 1
+		if samples and yellow / samples >= 0.08:
+			yellow_rows += 1
+	return yellow_rows >= 3
+
+
 def check_screenshot(path: Path) -> dict:
 	issues = []
 	if not path.is_file():
@@ -94,6 +113,8 @@ def check_screenshot(path: Path) -> dict:
 		issues.append(f'mode {im.mode} (need 24-bit RGB)')
 	if size_kb > 8 * 1024:
 		issues.append(f'size {size_kb:.1f}KB > 8MB')
+	if im.size == (1080, 1920) and _has_demo_banner(im):
+		issues.append('demo ad banner still visible')
 	return {
 		'path': str(path),
 		'ok': not issues,
@@ -135,9 +156,11 @@ def main() -> int:
 			'status': 'required_manual',
 			'note': (
 				'Automated validation does not mark images as visually verified. '
-				'Inspect EN frames for debug chrome, demo ads, and caption fit.'
+				'Inspect contact sheets for long headlines, clipped UI text, '
+				'mixed languages, and leftover demo ads.'
 			),
 		},
+		'expected_screenshots': 80,
 	}
 
 	shot_root = root / 'screenshots'
@@ -173,6 +196,13 @@ def main() -> int:
 			'status': 'complete' if not missing else 'incomplete',
 		}
 
+	present_total = sum(
+		item.get('present', 0) for item in report['locale_completeness'].values()
+	)
+	report['screenshot_count'] = present_total
+	if not args.pilot_en and present_total != 80:
+		all_ok = False
+		report['count_issue'] = f'expected 80 screenshots, found {present_total}'
 	report['overall_ok'] = all_ok
 	out = root / 'validation-report.json'
 	out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
