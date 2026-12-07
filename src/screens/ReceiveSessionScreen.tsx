@@ -821,7 +821,7 @@ export function ReceiveSessionScreen ({ navigation, route }: Props) {
 					{totalLabel}
 				</Text>
 				<Text style={[styles.accuracy, { color: colors.textSecondary }]}>
-					Accuracy {accuracy}%
+					{t('result.accuracy')} {accuracy}%
 				</Text>
 			</View>
 
