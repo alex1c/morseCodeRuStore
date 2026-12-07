@@ -34,6 +34,8 @@ export {
 	localizedLessonGroup,
 	localizedLessonTitle,
 	localizedLearningTopics,
+	localizedDailyMixSummary,
+	displayedAppName,
 	localizeLessonResultCopy,
 	localizeBackupError,
 	localizePlaybackError,

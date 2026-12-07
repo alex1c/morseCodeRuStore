@@ -6,6 +6,7 @@ export const de: MessageCatalog = {
 	"language.system": "Gerätesprache",
 	"language.section": "Oberflächensprache",
 	"language.help": "Die Oberflächensprache ändert weder das gelernte Alphabet noch den gespeicherten Fortschritt.",
+	"app.displayName": "Morse-Trainer",
 	"common.next": "Weiter",
 	"common.back": "Zurück",
 	"common.cancel": "Abbrechen",

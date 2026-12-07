@@ -63,13 +63,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 			? 'qa'
 			: 'development'
 
-	const baseName = (config as ExpoConfig).name ?? 'Морзе-тренер'
+	// RuStore keeps the published Russian launcher name. Play uses English
+	// as the default; locale-specific launcher labels are applied by plugin.
+	const baseName =
+		storeId === 'googleplay'
+			? 'Morse Trainer'
+			: ((config as ExpoConfig).name ?? 'Морзе-тренер')
 
 	const plugins = [
 		...((config.plugins as ExpoConfig['plugins']) ?? []),
 		'./plugins/withYandexAdsMavenRepo.js',
 		'./plugins/withYandexAdsManualInit.js',
 		'./plugins/withQaApplicationId.js',
+		'./plugins/withPlayLocalizedAppName.js',
 		'./plugins/withProductionSigning.js',
 	]
 

@@ -6,6 +6,7 @@ export const pl: MessageCatalog = {
 	"language.system": "Język urządzenia",
 	"language.section": "Język interfejsu",
 	"language.help": "Język interfejsu nie zmienia uczonego alfabetu ani zapisanego postępu.",
+	"app.displayName": "Trener Morse’a",
 	"common.next": "Dalej",
 	"common.back": "Wstecz",
 	"common.cancel": "Anuluj",

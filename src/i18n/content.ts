@@ -6,9 +6,62 @@
 import { LEARNING_TOPICS, type LearningTopic } from '@/src/domain/learning-guide'
 import type { Course, Lesson } from '@/src/domain/learning'
 
+import type { DailyMasteryLevel } from '@/src/domain/daily'
+import { getActiveStoreId } from '@/src/config/active-store'
+import { APP_DISPLAY_NAME } from '@/src/constants/app'
+import type { StoreId } from '@/src/config/store'
+
 import type { MessageKey } from './dictionaries'
 import { createTranslator } from './translate'
 import type { AppLocale } from './locale'
+
+const DAILY_MIX_KEYS: Record<DailyMasteryLevel, MessageKey> = {
+	beginner: 'daily.mixBeginner',
+	intermediate: 'daily.mixGrowing',
+	advanced: 'daily.mixAdvanced',
+}
+
+/**
+ * Localize Daily mix from mastery level or a persisted key/legacy Russian label.
+ * Saved plans must not keep a previous-language string after a locale switch.
+ */
+export function localizedDailyMixSummary (
+	plan: { level?: DailyMasteryLevel; mixSummary?: string } | null | undefined,
+	locale: AppLocale,
+): string {
+	const t = createTranslator(locale)
+	if (plan?.level && DAILY_MIX_KEYS[plan.level]) {
+		return t(DAILY_MIX_KEYS[plan.level])
+	}
+	const raw = plan?.mixSummary ?? ''
+	if (raw === 'daily.mixBeginner' || raw === 'Символы + короткие группы') {
+		return t('daily.mixBeginner')
+	}
+	if (
+		raw === 'daily.mixGrowing' ||
+		raw === 'Слабые символы + группы + короткие слова'
+	) {
+		return t('daily.mixGrowing')
+	}
+	if (raw === 'daily.mixAdvanced' || raw === 'Группы + слова + цифры + фразы') {
+		return t('daily.mixAdvanced')
+	}
+	return raw || t('home.mixed')
+}
+
+/**
+ * RuStore keeps the published Russian product name.
+ * Google Play follows the active interface language.
+ */
+export function displayedAppName (
+	locale: AppLocale,
+	storeId: StoreId = getActiveStoreId(),
+): string {
+	if (storeId !== 'googleplay') {
+		return APP_DISPLAY_NAME
+	}
+	return createTranslator(locale)('app.displayName')
+}
 
 const GROUP_KEYS: Record<Lesson['group'], MessageKey> = {
 	Начало: 'group.start',

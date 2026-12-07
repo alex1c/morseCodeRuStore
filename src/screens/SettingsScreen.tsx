@@ -20,7 +20,6 @@ import { Screen } from '@/src/components/Screen'
 import { AppButton, SurfaceCard } from '@/src/components/ui'
 import {
 	APP_DEVELOPER,
-	APP_DISPLAY_NAME,
 	APP_VERSION,
 	DEVELOPER_WEBSITE_URL,
 	PRIVACY_POLICY_URL,
@@ -54,6 +53,7 @@ import {
 import { spacing, touchTarget, typography, useTheme } from '@/src/theme'
 import {
 	LOCALE_PREFERENCES,
+	displayedAppName,
 	localizeBackupError,
 	useOptionalI18n,
 } from '@/src/i18n'
@@ -628,7 +628,7 @@ export function SettingsScreen ({ navigation }: Props) {
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
-					{t('settings.privacyLocal', { app: APP_DISPLAY_NAME })}
+					{t('settings.privacyLocal', { app: displayedAppName(locale) })}
 				</Text>
 				<Text style={[styles.privacyLine, { color: colors.textPrimary }]}>
 					{t('settings.privacyAds')}
@@ -686,7 +686,7 @@ export function SettingsScreen ({ navigation }: Props) {
 			</Text>
 			<SurfaceCard style={styles.card}>
 				<Text style={[styles.aboutTitle, { color: colors.textPrimary }]}>
-					{APP_DISPLAY_NAME}
+					{displayedAppName(locale)}
 				</Text>
 				<Text style={[styles.aboutLine, { color: colors.textSecondary }]}>
 					{t('settings.version', { version: APP_VERSION })}

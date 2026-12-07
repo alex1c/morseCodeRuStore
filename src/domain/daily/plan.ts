@@ -193,14 +193,23 @@ function segmentsForLevel (
 	return segs.filter((s) => s.count > 0)
 }
 
-function mixSummary (level: DailyMasteryLevel): string {
+/**
+ * Persist a locale-independent mix key. Home localizes it from the
+ * current UI language so a later language switch cannot keep Russian copy.
+ */
+export function mixSummaryKey (level: DailyMasteryLevel): string {
 	if (level === 'beginner') {
-		return 'Символы + короткие группы'
+		return 'daily.mixBeginner'
 	}
 	if (level === 'intermediate') {
-		return 'Слабые символы + группы + короткие слова'
+		return 'daily.mixGrowing'
 	}
-	return 'Группы + слова + цифры + фразы'
+	return 'daily.mixAdvanced'
+}
+
+/** @deprecated Use mixSummaryKey. Kept so older saved plans still type-check. */
+function mixSummary (level: DailyMasteryLevel): string {
+	return mixSummaryKey(level)
 }
 
 export type BuildDailyPlanInput = {

@@ -6,6 +6,7 @@ export const ptBR: MessageCatalog = {
 	"language.system": "Idioma do dispositivo",
 	"language.section": "Idioma da interface",
 	"language.help": "O idioma da interface não altera o alfabeto estudado nem o progresso salvo.",
+	"app.displayName": "Treinador Morse",
 	"common.next": "Avançar",
 	"common.back": "Voltar",
 	"common.cancel": "Cancelar",

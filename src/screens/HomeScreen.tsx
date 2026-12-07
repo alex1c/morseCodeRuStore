@@ -19,7 +19,6 @@ import {
 	SecondaryLink,
 	SurfaceCard,
 } from '@/src/components/ui'
-import { APP_DISPLAY_NAME } from '@/src/constants/app'
 import type { RootStackParamList } from '@/src/navigation/types'
 import {
 	DAILY_STATUS_DONE_TODAY,
@@ -59,7 +58,12 @@ import {
 } from '@/src/storage'
 import { wallTimeMs } from '@/src/utils/clock'
 import { spacing, typography, useTheme } from '@/src/theme'
-import { localizedLessonTitle, useOptionalI18n } from '@/src/i18n'
+import {
+	displayedAppName,
+	localizedDailyMixSummary,
+	localizedLessonTitle,
+	useOptionalI18n,
+} from '@/src/i18n'
 import type { SymbolStatsMap } from '@/src/types'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>
@@ -312,7 +316,7 @@ export function HomeScreen ({ navigation }: Props) {
 		>
 			<View style={styles.hero}>
 				<Text style={[styles.appName, { color: colors.textPrimary }]}>
-					{APP_DISPLAY_NAME}
+					{displayedAppName(locale)}
 				</Text>
 				<Text
 					style={[styles.tagline, { color: colors.textSecondary }]}
@@ -385,7 +389,7 @@ export function HomeScreen ({ navigation }: Props) {
 								)}%`
 								: `${last.characterAccuracyPercent}%`}
 							{' · '}
-							{dailyPlan?.mixSummary ?? ''}
+							{localizedDailyMixSummary(dailyPlan, locale)}
 						</Text>
 						<Text
 							style={[styles.streakLine, { color: colors.primary }]}
@@ -438,7 +442,7 @@ export function HomeScreen ({ navigation }: Props) {
 						>
 							{dailyStatus}
 							{' · '}
-							{dailyPlan?.mixSummary ?? t('home.mixed')}
+							{localizedDailyMixSummary(dailyPlan, locale)}
 						</Text>
 						{streakRiskMessage ? (
 							<Text

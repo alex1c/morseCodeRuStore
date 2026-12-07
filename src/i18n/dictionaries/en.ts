@@ -10,6 +10,7 @@ export const en: MessageCatalog = {
 	'language.section': 'Interface language',
 	'language.help':
 		'The interface language does not change the alphabet you study or your saved progress.',
+	'app.displayName': 'Morse Trainer',
 
 	'common.next': 'Next',
 	'common.back': 'Back',

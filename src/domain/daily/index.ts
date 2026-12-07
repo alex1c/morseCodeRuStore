@@ -56,5 +56,6 @@ export {
 export {
 	buildDailyPlan,
 	dailySeedFor,
+	mixSummaryKey,
 	type BuildDailyPlanInput,
 } from './plan'

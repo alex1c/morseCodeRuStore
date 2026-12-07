@@ -8,6 +8,7 @@ export const ru = {
 	'language.section': 'Язык интерфейса',
 	'language.help':
 		'Язык интерфейса не меняет изучаемую азбуку и сохранённый прогресс.',
+	'app.displayName': 'Морзе-тренер',
 
 	'common.next': 'Далее',
 	'common.back': 'Назад',

@@ -36,7 +36,11 @@ export const GOOGLE_PLAY_APP_URL_TEMPLATE =
 export type StoreConfig = {
 	storeId: StoreId
 	storeName: string
-	/** Keep the current launcher / listing name unless the owner changes it. */
+	/**
+	 * Default launcher / fallback product name.
+	 * RuStore stays Морзе-тренер. Google Play uses the English default;
+	 * the in-app label then follows the active UI locale.
+	 */
 	appDisplayName: string
 	developerUrl: string
 	/**
@@ -55,7 +59,6 @@ export type StoreConfig = {
 }
 
 const SHARED_IDENTITY = {
-	appDisplayName: 'Морзе-тренер',
 	developerUrl: DEVELOPER_WEBSITE_URL,
 	supportEmail: SUPPORT_EMAIL,
 	privacyPolicyUrl: PUBLISHED_PRIVACY_POLICY_URL,
@@ -68,6 +71,7 @@ const SHARED_IDENTITY = {
 const RUSTORE_CONFIG: StoreConfig = {
 	storeId: 'rustore',
 	storeName: 'RuStore',
+	appDisplayName: 'Морзе-тренер',
 	...SHARED_IDENTITY,
 	// Listing URL is not verified in this repository yet.
 	appUrl: null,
@@ -76,6 +80,7 @@ const RUSTORE_CONFIG: StoreConfig = {
 const GOOGLEPLAY_CONFIG: StoreConfig = {
 	storeId: 'googleplay',
 	storeName: 'Google Play',
+	appDisplayName: 'Morse Trainer',
 	...SHARED_IDENTITY,
 	// Play listing is not published from this phase.
 	appUrl: null,

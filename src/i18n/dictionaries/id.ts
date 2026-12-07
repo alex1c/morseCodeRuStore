@@ -6,6 +6,7 @@ export const id: MessageCatalog = {
 	"language.system": "Bahasa perangkat",
 	"language.section": "Bahasa antarmuka",
 	"language.help": "Bahasa antarmuka tidak mengubah alfabet yang dipelajari atau progres yang tersimpan.",
+	"app.displayName": "Pelatih Morse",
 	"common.next": "Lanjut",
 	"common.back": "Kembali",
 	"common.cancel": "Batal",

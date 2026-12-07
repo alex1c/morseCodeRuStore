@@ -6,6 +6,7 @@ export const tr: MessageCatalog = {
 	"language.system": "Cihaz dili",
 	"language.section": "Arayüz dili",
 	"language.help": "Arayüz dili, çalıştığınız alfabeyi ve kayıtlı ilerlemeyi değiştirmez.",
+	"app.displayName": "Mors Eğitmeni",
 	"common.next": "İleri",
 	"common.back": "Geri",
 	"common.cancel": "İptal",
