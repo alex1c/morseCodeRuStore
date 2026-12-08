@@ -42,9 +42,10 @@ Declare in Play Console according to live SDK behavior at submission time:
 
 ## Android Auto Backup
 
-- Learning progress and settings may restore with the Google account.
-- Cache and `no_backup` paths are excluded via `data_extraction_rules` / `backup_rules`.
-- Privacy choices stay user-editable after restore; no silent permanent lock-in.
+- `allowBackup=true` with standard `@xml/backup_rules` and `@xml/data_extraction_rules`.
+- Includes: `sharedpref`, `database`, `file`. Cache and `getNoBackupFilesDir()` stay out by platform default.
+- Learning progress and settings restore with the Google account.
+- Consent flags (`@morse/ads-consent-v1`) use the same AsyncStorage backend, so they **are included** in Auto Backup today. No separate storage migration in this phase. After restore they remain editable in Settings.
 
 ## Target audience
 

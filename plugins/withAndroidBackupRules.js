@@ -7,12 +7,47 @@ const fs = require('fs')
 const path = require('path')
 
 const MARKER = 'withAndroidBackupRules'
+const TEMPLATE_DIR = path.join(__dirname, 'android-backup')
+
+const VALID_DOMAINS = new Set([
+	'root',
+	'file',
+	'database',
+	'sharedpref',
+	'external',
+	'device_file',
+	'device_database',
+	'device_sharedpref',
+	'device_root',
+])
 
 /**
- * Keep learning progress eligible for Android Auto Backup while documenting
- * that privacy choices remain user-editable. Attach data-extraction rules so
- * cache / no_backup paths stay excluded from cloud restore.
+ * Keep learning progress and settings on Android Auto Backup using the
+ * standard include domains. Platform already omits cache / no_backup dirs.
+ * Consent flags live in the same AsyncStorage backend and are therefore
+ * included; they stay editable in Settings after restore.
  */
+function assertBackupXml (label, xml) {
+	const domains = [
+		...xml.matchAll(/<(include|exclude)\b[^>]*\bdomain="([^"]+)"/g),
+	].map((match) => match[2])
+	for (const domain of domains) {
+		if (!VALID_DOMAINS.has(domain)) {
+			throw new Error(
+				`${MARKER}: invalid domain "${domain}" in ${label}`,
+			)
+		}
+	}
+	if (domains.includes('cache')) {
+		throw new Error(`${MARKER}: cache domain is not valid in ${label}`)
+	}
+	if (/<exclude\b/.test(xml)) {
+		throw new Error(
+			`${MARKER}: excludes are unused; keep include-only rules in ${label}`,
+		)
+	}
+}
+
 function ensureXmlAssets (projectRoot) {
 	const xmlDir = path.join(
 		projectRoot,
@@ -25,50 +60,23 @@ function ensureXmlAssets (projectRoot) {
 	)
 	fs.mkdirSync(xmlDir, { recursive: true })
 
-	const extraction = `<?xml version="1.0" encoding="utf-8"?>
-<data-extraction-rules>
-	<!-- Learning progress and settings may restore with the Google account. -->
-	<cloud-backup>
-		<include domain="sharedpref" path="." />
-		<include domain="database" path="." />
-		<include domain="file" path="." />
-		<exclude domain="root" path="no_backup" />
-		<exclude domain="file" path="no_backup/" />
-		<exclude domain="cache" path="." />
-	</cloud-backup>
-	<device-transfer>
-		<include domain="sharedpref" path="." />
-		<include domain="database" path="." />
-		<include domain="file" path="." />
-		<exclude domain="root" path="no_backup" />
-		<exclude domain="file" path="no_backup/" />
-		<exclude domain="cache" path="." />
-	</device-transfer>
-</data-extraction-rules>
-`
-
-	const fullBackup = `<?xml version="1.0" encoding="utf-8"?>
-<full-backup-content>
-	<!-- Preserve learning progress; cache and no_backup stay local-only. -->
-	<include domain="sharedpref" path="." />
-	<include domain="database" path="." />
-	<include domain="file" path="." />
-	<exclude domain="root" path="no_backup" />
-	<exclude domain="file" path="no_backup/" />
-	<exclude domain="cache" path="." />
-</full-backup-content>
-`
+	const extraction = fs.readFileSync(
+		path.join(TEMPLATE_DIR, 'data_extraction_rules.xml'),
+		'utf8',
+	)
+	const fullBackup = fs.readFileSync(
+		path.join(TEMPLATE_DIR, 'backup_rules.xml'),
+		'utf8',
+	)
+	assertBackupXml('data_extraction_rules.xml', extraction)
+	assertBackupXml('backup_rules.xml', fullBackup)
 
 	fs.writeFileSync(
 		path.join(xmlDir, 'data_extraction_rules.xml'),
 		extraction,
 		'utf8',
 	)
-	fs.writeFileSync(
-		path.join(xmlDir, 'backup_rules.xml'),
-		fullBackup,
-		'utf8',
-	)
+	fs.writeFileSync(path.join(xmlDir, 'backup_rules.xml'), fullBackup, 'utf8')
 }
 
 function withAndroidBackupRules (config) {
@@ -87,5 +95,5 @@ function withAndroidBackupRules (config) {
 module.exports = createRunOncePlugin(
 	withAndroidBackupRules,
 	MARKER,
-	'1.0.0',
+	'1.0.1',
 )

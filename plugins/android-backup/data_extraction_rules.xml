@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+	Android 12+ Auto Backup / device transfer rules.
+	Valid domains only: file, database, sharedpref, external, root, device_*.
+	Include-only rules; platform omits cache dirs and no_backup automatically.
+	Learning progress, settings, and consent flags share AsyncStorage and are included.
+-->
+<data-extraction-rules>
+	<cloud-backup>
+		<include domain="sharedpref" path="." />
+		<include domain="database" path="." />
+		<include domain="file" path="." />
+	</cloud-backup>
+	<device-transfer>
+		<include domain="sharedpref" path="." />
+		<include domain="database" path="." />
+		<include domain="file" path="." />
+	</device-transfer>
+</data-extraction-rules>

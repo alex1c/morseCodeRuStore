@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+	Android 11 and lower fullBackupContent rules.
+	Valid domains only: file, database, sharedpref, external, root, device_*.
+	Include-only rules; platform omits cache dirs and no_backup automatically.
+	Learning progress, settings, and consent flags share AsyncStorage and are included.
+-->
+<full-backup-content>
+	<include domain="sharedpref" path="." />
+	<include domain="database" path="." />
+	<include domain="file" path="." />
+</full-backup-content>
