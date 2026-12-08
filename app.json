@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.calculatorplatform.morsecodetrainer",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#0A1630",
         "foregroundImage": "./assets/android-icon-foreground.png",

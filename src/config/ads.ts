@@ -4,8 +4,7 @@
  * RuStore production IDs are preserved from 1.0.0 / 1.1.0.
  * Google Play production IDs are the owner-supplied cabinet units.
  * Never reuse RuStore units, demo IDs, reserve units, or the QA key.
- * Final Play production AAB stays blocked until legal consent and signing
- * are agreed.
+ * Play production builds are owner-approved for closed testing.
  */
 
 import {
@@ -77,8 +76,8 @@ export const GOOGLEPLAY_APPMETRICA_PRODUCTION_API_KEY: string | null =
 
 const QA_APPMETRICA_API_KEY = '00000000-0000-0000-0000-000000000000'
 
-/** Final Play AAB stays closed until legal consent and signing are agreed. */
-export const GOOGLE_PLAY_FINAL_PRODUCTION_BUILD_ALLOWED = false
+/** Owner-approved Play production gate; identity/signing checks remain mandatory. */
+export const GOOGLE_PLAY_FINAL_PRODUCTION_BUILD_ALLOWED = true
 
 export const FORBIDDEN_PRODUCTION_IDENTIFIERS = [
 	...YANDEX_DEMO_AD_ID_MARKERS,

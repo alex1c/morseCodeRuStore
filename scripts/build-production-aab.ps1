@@ -59,23 +59,8 @@ Push-Location -LiteralPath $repoRoot
 try {
 	$env:APP_VARIANT = 'production'
 	$env:APP_STORE = $Store
-	# Identity can now be checked, but the final Play AAB stays blocked
-	# until legal consent and production signing are agreed. Do not prebuild.
-	if ($Store -eq 'googleplay') {
-		# Identity must be exact, then the legal/signing gate stays closed.
-		# A zero exit would mean the final Play production gate drifted open.
-		$validateOutput = & node .\scripts\validate-release-config.cjs --strict-production --store=googleplay 2>&1 | Out-String
-		if ($LASTEXITCODE -eq 0) {
-			throw 'Google Play final production validator drifted open'
-		}
-		if ($validateOutput -notmatch 'blocked until legal consent and signing are agreed') {
-			throw ("Google Play production identity check failed:`n" + $validateOutput)
-		}
-		Assert-ProductionSigningReady
-		throw 'Google Play final production build is blocked until legal consent and signing are agreed.'
-	}
 	Assert-ProductionSigningReady
-	node .\scripts\validate-release-config.cjs --strict-production --store=rustore
+	node .\scripts\validate-release-config.cjs --strict-production --store=$Store
 	Assert-NativeSuccess 'strict production identity'
 	npx expo prebuild --platform android --no-install
 	Assert-NativeSuccess 'production prebuild'
@@ -104,7 +89,7 @@ try {
 	} finally { Pop-Location }
 
 	$aab = Join-Path $repoRoot 'android\app\build\outputs\bundle\release\app-release.aab'
-	& (Join-Path $PSScriptRoot 'verify-production-aab.ps1') -AabPath $aab
+	& (Join-Path $PSScriptRoot 'verify-production-aab.ps1') -AabPath $aab -Store $Store
 	if ($LASTEXITCODE -ne 0) { throw 'production AAB verification failed' }
 	Write-Host 'AAB built and production certificate verified.'
 } finally {

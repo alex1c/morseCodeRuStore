@@ -59,7 +59,7 @@ try {
 		assert.equal(r.package, 'com.calculatorplatform.morsecodetrainer')
 		assert.equal(r.applicationId, production ? r.package : r.package + '.qa')
 		assert.equal(r.version, '1.1.0')
-		assert.equal(r.versionCode, 2)
+		assert.equal(r.versionCode, 3)
 		assert.equal(r.rewarded, null)
 		assert.equal(r.demo, !production)
 		const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -117,11 +117,8 @@ try {
 			}
 			assert.equal(
 				r.googlePlayFinalProductionBuildAllowed,
-				false,
-				'Google Play final production build gate drifted open',
-			)
-			throw new Error(
-				'Google Play final production build is blocked until legal consent and signing are agreed.',
+				true,
+				'Google Play production build is not approved',
 			)
 		}
 

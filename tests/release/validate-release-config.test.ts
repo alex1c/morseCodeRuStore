@@ -83,16 +83,18 @@ describe('validate-release-config', () => {
 		expect(result.stdout).toContain('store=rustore')
 	})
 
-	test('strict googleplay production validates Play ids then stays blocked', () => {
+	test('strict googleplay production accepts approved gate and exact Play ids', () => {
 		const result = run(['--strict-production', '--store=googleplay'], {
 			APP_VARIANT: 'production',
 			APP_STORE: 'googleplay',
 			EXPO_PUBLIC_QA_INTERSTITIAL_COOLDOWN_MS: undefined,
 		})
-		expect(result.status).not.toBe(0)
-		expect(result.stderr + result.stdout).toMatch(
-			/blocked until legal consent and signing are agreed/i,
-		)
+		expect(result.status).toBe(0)
+		expect(result.stdout).toContain('STRICT PRODUCTION OK store=googleplay')
+		expect(result.stdout).toContain('R-M-20020170-6')
+		expect(result.stdout).toContain('R-M-20020170-7')
+		expect(result.stdout).toContain('"versionCode":3')
+		expect(result.stdout).toContain('"demo":false')
 	})
 
 	test('googleplay QA keeps demo units and QA package', () => {
@@ -111,4 +113,11 @@ describe('validate-release-config', () => {
 		})
 		expect(result.status).not.toBe(0)
 	})
+})
+
+
+test.each(['rustore', 'googleplay'])('production %s rejects QA overrides after gate approval', store => {
+ const result = run(['--strict-production', '--store=' + store], {APP_VARIANT:'production', APP_STORE:store, EXPO_PUBLIC_QA_INTERSTITIAL_COOLDOWN_MS:'1'})
+ expect(result.status).not.toBe(0)
+ expect(result.stderr + result.stdout).toContain('QA override in production')
 })

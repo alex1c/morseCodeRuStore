@@ -12,7 +12,7 @@ $ExpectedCertSha256 = 'C9:F9:F9:8E:8B:FC:0A:AE:4B:8B:EA:1F:A4:B5:1C:CC:D0:89:34:
 $DebugCertSha256 = 'FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C'
 $ExpectedPackage = 'com.calculatorplatform.morsecodetrainer'
 $ExpectedVersionName = '1.1.0'
-$ExpectedVersionCode = '2'
+$ExpectedVersionCode = '3'
 
 if (-not (Test-Path -LiteralPath $AabPath)) {
 	throw "Production AAB not found: $AabPath"
@@ -87,6 +87,9 @@ if ($manifest -notmatch "android:versionName=`"$ExpectedVersionName`"") {
 if ($manifest -notmatch "android:versionCode=`"$ExpectedVersionCode`"") {
 	throw "AAB versionCode is not $ExpectedVersionCode"
 }
+if ($manifest -notmatch 'android:targetSdkVersion="36"') {
+	throw 'AAB targetSdkVersion is not 36'
+}
 if ($manifest -match 'android:debuggable="true"') {
 	throw 'AAB manifest is debuggable'
 }
@@ -98,6 +101,9 @@ if ($manifest -match 'com\.calculatorplatform\.morsecodetrainer\.qa') {
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $AabPath))
 try {
+	if ($zip.Entries | Where-Object { $_.FullName -match '(^|/)adi-registration\.properties$' }) {
+		throw 'Verification registration asset must not ship in production'
+	}
 	$entry = $zip.GetEntry('base/assets/app.config')
 	if (-not $entry) {
 		throw 'Embedded app.config is missing from the AAB'

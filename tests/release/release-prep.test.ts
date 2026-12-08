@@ -40,7 +40,7 @@ describe('release identity', () => {
 		expect(appJson.expo.name).toBe('Морзе-тренер')
 		expect(appJson.expo.android?.package).toBe(APP_PACKAGE)
 		expect(appJson.expo.version).toBe('1.1.0')
-		expect(appJson.expo.android?.versionCode).toBe(2)
+		expect(appJson.expo.android?.versionCode).toBe(3)
 	})
 
 	test('privacy policy URL is ForestMusic canonical path', () => {
