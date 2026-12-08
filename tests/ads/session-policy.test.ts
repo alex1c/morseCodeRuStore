@@ -1,11 +1,12 @@
 /**
- * Interstitial session policy — Phase R1 parameters.
+ * Interstitial session policy — G4 Business First parameters.
  */
 
 import {
 	ADS_ELIGIBILITY_REASONS,
 	INTERSTITIAL_GLOBAL_COOLDOWN_MS,
 	INTERSTITIAL_MAX_PER_SESSION,
+	MIN_MEANINGFUL_SESSIONS_FOR_INTERSTITIAL,
 	createAdsSessionState,
 	evaluateInterstitialEligibility,
 	markInterstitialShown,
@@ -16,21 +17,21 @@ function base (
 ) {
 	return {
 		...createAdsSessionState({ isFirstLaunchSession: false }),
-		meaningfulSessionCount: 2,
+		meaningfulSessionCount: MIN_MEANINGFUL_SESSIONS_FOR_INTERSTITIAL,
 		...overrides,
 	}
 }
 
-describe('ads session policy R1', () => {
+describe('ads session policy G4', () => {
 	test('allows result_home when gates pass', () => {
 		expect(
 			evaluateInterstitialEligibility(base(), 'result_home'),
 		).toEqual({ allowed: true })
 	})
 
-	test('protects first completed training (count < 2)', () => {
+	test('protects first completed training (count < 1)', () => {
 		const decision = evaluateInterstitialEligibility(
-			base({ meaningfulSessionCount: 1 }),
+			base({ meaningfulSessionCount: 0 }),
 			'result_home',
 		)
 		expect(decision).toEqual({
@@ -45,9 +46,10 @@ describe('ads session policy R1', () => {
 		).toEqual({ allowed: true })
 	})
 
-	test('enforces cooldown 90s and session cap 3', () => {
-		expect(INTERSTITIAL_GLOBAL_COOLDOWN_MS).toBe(90_000)
+	test('enforces cooldown 60s and session cap 3', () => {
+		expect(INTERSTITIAL_GLOBAL_COOLDOWN_MS).toBe(60_000)
 		expect(INTERSTITIAL_MAX_PER_SESSION).toBe(3)
+		expect(MIN_MEANINGFUL_SESSIONS_FOR_INTERSTITIAL).toBe(1)
 
 		const afterShow = markInterstitialShown(base(), 1_000)
 		expect(
@@ -60,7 +62,7 @@ describe('ads session policy R1', () => {
 			evaluateInterstitialEligibility(
 				afterShow,
 				'result_retry',
-				1_000 + 90_000,
+				1_000 + 60_000,
 			),
 		).toEqual({ allowed: true })
 

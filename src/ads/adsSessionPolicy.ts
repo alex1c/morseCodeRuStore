@@ -12,6 +12,7 @@ import {
 import {
 	INTERSTITIAL_GLOBAL_COOLDOWN_MS,
 	INTERSTITIAL_MAX_PER_SESSION,
+	MIN_MEANINGFUL_SESSIONS_FOR_INTERSTITIAL,
 } from './adsMonetizationParams'
 import {
 	ADS_ELIGIBILITY_REASONS,
@@ -292,10 +293,7 @@ export function evaluateInterstitialEligibility (
 	if (state.isAudioActive || isPlaybackProtected()) {
 		return { allowed: false, reason: ADS_ELIGIBILITY_REASONS.AUDIO_ACTIVE }
 	}
-	if (
-		state.meaningfulSessionCount <
-		2 /* MIN_MEANINGFUL_SESSIONS_FOR_INTERSTITIAL */
-	) {
+	if (state.meaningfulSessionCount < MIN_MEANINGFUL_SESSIONS_FOR_INTERSTITIAL) {
 		return {
 			allowed: false,
 			reason: ADS_ELIGIBILITY_REASONS.FIRST_TRAINING_PROTECTED,

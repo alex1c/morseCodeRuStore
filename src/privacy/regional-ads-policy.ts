@@ -165,12 +165,13 @@ export function resolveRegionalAdsPolicy (input: {
 		personalizationRequiresExplicitGrant: true,
 		showPersonalizationControl: true,
 		showAnalyticsToggle: true,
-		firstRunShowsPersonalizationChoice: false,
+		// Variant B: Play first-run always offers an explicit personalization opt-in.
+		firstRunShowsPersonalizationChoice: true,
 		defaultYandexUserConsent: false,
 		serveAdsWhenPersonalizationDenied: true,
 		notes:
-			'AVAILABILITY_FIRST: UNKNOWN ≠ EEA and UNKNOWN ≠ consent. ' +
-			'Personalization stays false until an explicit grant.',
+			'AVAILABILITY_FIRST / variant B: UNKNOWN ≠ EEA and UNKNOWN ≠ consent. ' +
+			'Personalization stays false until an explicit grant; analytics is independent.',
 	}
 }
 
@@ -200,16 +201,18 @@ export function canServeAdsUnderRegionalPolicy (
 export function resolveYandexUserConsentForPolicy (
 	decision: RegionalAdsPolicyDecision,
 	personalization: PurposeDecision | null,
-	noticeSeen: boolean,
+	_noticeSeen: boolean,
 ): boolean {
 	if (personalization === 'granted') {
 		return true
 	}
 	if (personalization === 'denied') {
+		// Explicit refusal always wins, including RuStore settings toggles.
 		return false
 	}
+	// STANDARD / opt-out defaults apply without inventing a fake notice gate.
+	// Requiring noticeSeen here wrongly forced RuStore personalization off forever.
 	if (
-		noticeSeen &&
 		!decision.personalizationRequiresExplicitGrant &&
 		decision.defaultYandexUserConsent
 	) {

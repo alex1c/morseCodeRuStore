@@ -6,7 +6,7 @@
 	<title>Privacy Policy — Morse Trainer | ForestMusic</title>
 	<meta
 		name="description"
-		content="Privacy policy for Morse Trainer (com.calculatorplatform.morsecodetrainer): on-device lessons and stats, user-initiated backup, optional Yandex Mobile Ads and AppMetrica."
+		content="Privacy policy for Morse Trainer (com.calculatorplatform.morsecodetrainer): on-device lessons and stats, user-initiated backup, optional Yandex ads and analytics."
 	/>
 	<link rel="canonical" href="https://forest-music.ru/privacy/morse-trainer/" />
 	<link rel="alternate" hreflang="en" href="https://forest-music.ru/privacy/morse-trainer/" />
@@ -19,7 +19,7 @@
 	<meta property="og:url" content="https://forest-music.ru/privacy/morse-trainer/" />
 	<meta property="og:site_name" content="ForestMusic" />
 	<meta property="og:title" content="Privacy Policy — Morse Trainer | ForestMusic" />
-	<meta property="og:description" content="How Morse Trainer handles local learning data and optional Yandex SDKs." />
+	<meta property="og:description" content="How Morse Trainer handles local learning data and optional Yandex services." />
 	<meta property="og:image" content="https://forest-music.ru/og-image.png" />
 	<link rel="icon" href="/favicon.ico" sizes="any" />
 	<link rel="icon" type="image/png" href="/favicon.png" />
@@ -46,7 +46,7 @@
 			<p class="meta">
 				App <strong>Morse Trainer</strong> / «Морзе-тренер»<br />
 				Package: <code>com.calculatorplatform.morsecodetrainer</code><br />
-				Effective date: 7 December 2026<br />
+				Effective date: 8 December 2026<br />
 				Applies to RuStore and Google Play releases of this app, where published.
 			</p>
 			<p class="langs" aria-label="Language">
@@ -61,7 +61,6 @@
 					Privacy / support / deletion requests:
 					<a href="mailto:rustore-alex1c@yandex.ru">rustore-alex1c@yandex.ru</a>
 				</p>
-				<p class="note">This policy describes actual app behavior. It is not legal advice.</p>
 			</section>
 			<section class="policy-section">
 				<h2>2. Data stored on the device</h2>
@@ -70,43 +69,45 @@
 					<li>learning progress, Koch progress, statistics and session history;</li>
 					<li>alphabet, theme, sound, vibration and speed settings;</li>
 					<li>daily practice and streak data;</li>
-					<li>analytics and ad-personalization choices.</li>
+					<li>analytics and ad-personalization choices, with decision time and policy version.</li>
 				</ul>
 				<p>
 					Translator text is kept in memory only and is not saved. A backup file is
 					created only when the user asks for it. The app does not upload backups.
 				</p>
+				<p>
+					On Android, Google Auto Backup may restore learning progress and settings
+					to another device signed into the same Google account. Cache and
+					no-backup paths are excluded. Privacy choices remain editable in Settings
+					after restore.
+				</p>
 			</section>
 			<section class="policy-section">
 				<h2>3. Ads, analytics and identifiers</h2>
 				<p>
-					The app uses Yandex Mobile Ads and AppMetrica. Those SDKs may process
-					technical and advertising-related data according to their own policies,
-					including the Android advertising ID when the ads SDK can access it.
-					App analytics events from our own layer do not include answers,
+					The app uses Yandex advertising and analytics services. Those services may
+					process technical and advertising-related data according to their own
+					policies, including the Android advertising ID when the ads SDK can access
+					it. App analytics events from our own layer do not include answers,
 					translator text, raw dots and dashes, weak-letter lists, confusion pairs,
 					or backup contents.
 				</p>
 				<p>
-					The app does not request location.
-					<code>setLocationConsent(false)</code> is always sent.
-					Camera access is requested only when the user turns on the flashlight
-					for Morse light output.
+					The app does not request location and does not enable location tracking in
+					the analytics SDK. Camera access is requested only when the user turns on
+					the flashlight for Morse light output.
 				</p>
 			</section>
 			<section class="policy-section">
-				<h2>4. Consent — preliminary</h2>
-				<p class="note">
-					This consent section is preliminary. Legal review is still open, and
-					the production Google Play gate stays closed until that review and
-					signing are agreed.
-				</p>
+				<h2>4. Consent</h2>
 				<p>
-					Ads, analytics and personalization are independent choices. Declining
-					personalization is passed as <code>setUserConsent(false)</code>. That
-					signal limits data use for ad selection. It is not, by itself, legal
-					permission to show ads without consent. Saved choices are applied
-					before SDK initialization on later launches.
+					Ads availability, analytics and ad personalization are independent choices.
+					On Google Play, the first launch asks for analytics and personalization
+					before optional SDKs start sending data. Personalization stays off until
+					you opt in. Declining personalization does not turn ads off. RuStore keeps
+					ads available through the store channel; personalization and analytics can
+					still be changed in Settings. Saved choices, including the decision time
+					and policy version, are applied before SDK use on later launches.
 				</p>
 			</section>
 			<section class="policy-section">

@@ -1,22 +1,30 @@
-# Google Play privacy and consent — G2.4.1
+# Google Play privacy and consent — G4
 
-This is an implementation checklist, not a legal opinion. Production Google Play ads and AppMetrica IDs remain unset.
+This is an implementation checklist, not a legal opinion. Production Google Play gate stays closed until the owner opens it.
 
-## Data Safety
+## Data Safety inventory (actual behavior)
 
-- Local-only: progress, stats, settings, session history, consent choices.
+Declare in Play Console according to live SDK behavior at submission time:
+
+| Category | Collected? | Shared? | Notes |
+|----------|------------|---------|-------|
+| App activity / analytics events | Optional | Yes (Yandex analytics) | Coarse product/technical events only after analytics grant on Play |
+| Device or other IDs (AAID) | Possible via ads SDK | Yes (Yandex ads) | Manifest includes `AD_ID`; do **not** claim “no advertising ID” |
+| Crash logs | Possible via analytics SDK | Yes if analytics on | Not a first-party crash reporter |
+| Location | No | No | No location permission; analytics location tracking off |
+| Personal info / financial / messages | No | No | No accounts, no chat |
+| Photos / files | No upload | No | User-initiated local backup only |
+| On-device learning progress | Local only | No | May restore via Android Auto Backup |
+
 - Translator text is memory-only.
-- Backup is user-initiated and not uploaded by the app.
-- Third-party SDKs: Yandex Mobile Ads and AppMetrica. Disclose device/ad identifiers and technical analytics according to the live SDK behavior at submission time.
-- App analytics events stay coarse and must not include answers, translator text, or backup contents.
 - Analytics can be turned off independently of ads.
+- Personalization refusal does not disable ads.
 
 ## AAID
 
 - Manifest currently includes `com.google.android.gms.permission.AD_ID` from the ads stack.
-- AppMetrica is activated with `advIdentifiersTracking: false`.
-- Play Data Safety must still declare advertising ID use if the ads SDK can access AAID.
-- Do not claim “no advertising ID” unless a later SDK audit proves it.
+- AppMetrica is activated with `advIdentifiersTracking: false` and only after analytics is allowed on Play.
+- Play Data Safety must declare advertising ID use if the ads SDK can access AAID.
 
 ## Permissions
 
@@ -26,28 +34,29 @@ This is an implementation checklist, not a legal opinion. Production Google Play
 
 ## Consent
 
-- RuStore stays STANDARD. Ads availability follows the store channel. Personalization and analytics stay independent.
-- Google Play without Play Country is `UNKNOWN` / availability-first: first-run notice, personalization false until grant, ads may serve after a recorded decision.
-- EEA/UK/CH requires an explicit personalization decision. Refusal keeps `setUserConsent(false)` and does not add a global ads kill switch.
-- Saved consent is applied before SDK init on every cold start and reapplied after initialize.
-- Yandex clarification (2026-12-04 / DevTools v1.6.0): `setUserConsent(false)` is allowed by default and limits ad-selection data use. Consent necessity is the developer's responsibility. This is not a legal-compliance guarantee and not permission to show ads without consent.
+- RuStore stays STANDARD. Ads availability follows the store channel. Personalization and analytics stay independent. Missing notice no longer wrongly forces personalization off; explicit user denial is preserved.
+- Google Play without Play Country is `UNKNOWN` / availability-first **variant B**: first-run shows personalization + analytics; personalization false until grant; analytics false until decision; ads may serve after a recorded decision.
+- EEA/UK/CH (when explicitly configured) still requires an explicit personalization decision. Refusal keeps non-personalized ads available and does not add a global ads kill switch.
+- Decisions store timestamp + policy version and remain editable in Settings.
+- Saved consent is applied before SDK init on every cold start.
+
+## Android Auto Backup
+
+- Learning progress and settings may restore with the Google account.
+- Cache and `no_backup` paths are excluded via `data_extraction_rules` / `backup_rules`.
+- Privacy choices stay user-editable after restore; no silent permanent lock-in.
 
 ## Target audience
 
 - Current product is a Morse trainer, not a children’s app. Play Console target-audience answers must stay truthful.
-- Do not declare the app as designed for children unless the owner later changes the product and Families review.
 
 ## app-ads.txt
 
 - ForestMusic must publish `app-ads.txt` for the developer website used in the Play listing before Play ads go live.
-- This phase does not publish or verify that file.
 
-## Unresolved legal / regional limits
+## Unresolved limits
 
 - Play Country via Billing is not implemented. Without it, Play builds cannot distinguish EEA from other Play countries automatically.
 - `UNKNOWN` is not treated as EEA and not treated as consent.
-- BillingClient without IAP still has residual Play-review risk and needs a separate owner decision.
-- Regional rules for US/BR and other Play countries are only partially encoded and need a later legal review.
-- Publishing RU/EN policy pages to `forest-music.ru` is an owner action.
-- `setUserConsent(false)` does not prove consent-free processing and does not authorize ads where consent is legally required.
-- Production Play monetization stays blocked until real Play ad and AppMetrica IDs are supplied.
+- Publishing RU/EN policy pages to `forest-music.ru` remains an owner action until the live URLs stop returning 404.
+- Production Play monetization stays blocked until the owner opens the production gate and supplies/verifies live credentials.

@@ -1,4 +1,4 @@
-# Monetization policy — Морзе-тренер (Phase R1.1)
+# Monetization policy — Морзе-тренер (G4 Business First)
 
 Learning remains fully free. No paywall. Rewarded disabled. No Billing / AdMob / UMP / CMP.
 
@@ -19,7 +19,7 @@ Interstitial `R-M-20020170-4`: 389 req / 9 vis / 2.98 ₽ / fill 99.74% / vis÷r
 ### AppMetrica (05.09.2026–04.12.2026)
 
 Users 178; new 173; inactive 153 (7d); returned 21; WAU ~12–22.  
-Lesson starts ≫ completes (separate R2 investigation).
+Lesson starts ≫ completes (separate product investigation).
 
 ## Banners
 
@@ -31,31 +31,32 @@ Lesson starts ≫ completes (separate R2 investigation).
 - Impression analytics only from SDK `onAdImpression` with generation ownership.
 - Keyboard open → hide banner.
 
-## Interstitial
+## Interstitial (G4)
 
 | Param | Value |
 |-------|-------|
 | Unit | `R-M-20020170-4` |
 | Architecture | Preload-first ready store |
-| Cooldown | 90 seconds |
-| Session cap | 3 fullscreen attempts / JS process (conservative; not analytics-only) |
-| Cold-launch threshold | random 6–10 meaningful cold starts |
-| First completed training | protected (`meaningfulSessionCount < 2`) |
-| Active training | protected |
-| Morse output | token `isPlaybackProtected()` |
+| Cooldown | **60 seconds** |
+| Session cap | **3** fullscreen attempts / JS process |
+| Cold-launch threshold | random **3–5** meaningful cold starts |
+| First completed training | protected (`meaningfulSessionCount < 1`) |
+| Active training / Morse output / torch | protected |
 | User nav wait on network | **forbidden** |
 
-Cold-launch pending opportunity: consumed on evaluation (shown or skipped). Never waits on network; never late-shows after the opportunity ends.
+Cold-launch pending opportunity: kept when the only failure is temporary ad / SDK unreadiness; consumed after a durable policy skip or a successful show. Never waits on network; never late-shows after the opportunity ends.
 
-## Consent
+## Consent (G4 variant B on Play)
 
-- RuStore: ads channel availability independent of personalization.
-- `yandexUserConsent` → MobileAds.setUserConsent only.
-- `analyticsAllowed` → AppMetrica only (independent purpose).
+- Ads availability, personalization, and analytics stay independent.
+- Declining personalization does **not** turn ads off.
+- Google Play: first-run explicit personalization opt-in (false until grant); analytics false until decision; AppMetrica does not activate until analytics is allowed; decisions editable in Settings with timestamp + policy version.
+- RuStore: store channel keeps ads available; personalization default is not forced off by a missing notice; user refusal in Settings is preserved.
 - Location consent always false.
 
 ## Identity
 
 - Production package `com.calculatorplatform.morsecodetrainer`
-- versionName `1.0.0` / versionCode `1`
+- versionName `1.1.0` / versionCode `2`
+- Google Play final production gate stays closed until owner opens it.
 - Strict production release validation: `node scripts/validate-release-config.cjs --strict-production`

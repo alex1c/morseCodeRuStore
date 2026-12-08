@@ -59,6 +59,8 @@ describe('consent split and regional policy', () => {
 			explicitRegion: 'UNKNOWN',
 		})
 		expect(policy.mode).toBe('AVAILABILITY_FIRST')
+		expect(policy.firstRunShowsPersonalizationChoice).toBe(true)
+		expect(policy.defaultYandexUserConsent).toBe(false)
 		expect(
 			canServeAdsUnderRegionalPolicy(policy, {
 				noticeSeen: false,
@@ -76,6 +78,20 @@ describe('consent split and regional policy', () => {
 		).toBe(false)
 		expect(
 			resolveYandexUserConsentForPolicy(policy, null, true),
+		).toBe(false)
+	})
+
+	test('RuStore personalization default is not forced off by missing notice', () => {
+		const policy = resolveRegionalAdsPolicy({
+			storeId: 'rustore',
+			explicitRegion: 'RU',
+		})
+		expect(policy.mode).toBe('STANDARD_AD_SUPPORTED')
+		expect(
+			resolveYandexUserConsentForPolicy(policy, null, false),
+		).toBe(true)
+		expect(
+			resolveYandexUserConsentForPolicy(policy, 'denied', false),
 		).toBe(false)
 	})
 
@@ -117,9 +133,19 @@ describe('cold start consent restore', () => {
 		const restored = await bootstrapRustoreAdsConsent()
 		const live = getOptionalSdkPermissions()
 		expect(restored.monetizationNoticeSeen).toBe(true)
+		expect(restored.decidedAtIso).toBeTruthy()
 		expect(live.yandexUserConsent).toBe(false)
 		expect(live.analyticsAllowed).toBe(false)
 		expect(live.adsAllowed).toBe(true)
+	})
+
+	test('Play cold start keeps analytics off until a decision', async () => {
+		const consent = await readRustoreAdsConsent()
+		expect(consent.analyticsAllowed).toBe(false)
+		expect(consent.monetizationNoticeSeen).toBe(false)
+		const live = permissionsFromConsent(consent)
+		expect(live.analyticsAllowed).toBe(false)
+		expect(live.adsAllowed).toBe(false)
 	})
 
 	test('analytics and personalization can change independently', async () => {

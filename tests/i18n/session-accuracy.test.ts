@@ -1,5 +1,6 @@
 /**
  * Session Accuracy label must use the shared i18n key in every locale.
+ * Consent copy must stay localized without SDK jargon.
  */
 
 import { readFileSync } from 'node:fs'
@@ -26,5 +27,18 @@ describe('session Accuracy localization', () => {
 		expect(catalogs.en['result.accuracy']).toBe('Accuracy')
 		expect(catalogs.ru['result.accuracy']).toBe('Точность')
 		expect(catalogs.de['result.accuracy']).toBe('Genauigkeit')
+	})
+})
+
+describe('consent localization', () => {
+	test('keeps consent keys in all locales without SDK method jargon', () => {
+		for (const locale of APP_LOCALES) {
+			const catalog = catalogs[locale]
+			expect(catalog['consent.title'].trim().length).toBeGreaterThan(0)
+			expect(catalog['consent.notLegalGrant'].trim().length).toBeGreaterThan(0)
+			expect(catalog['consent.analyticsHelp'].trim().length).toBeGreaterThan(0)
+			expect(catalog['consent.notLegalGrant']).not.toMatch(/setUserConsent/i)
+			expect(catalog['consent.analyticsHelp']).not.toMatch(/AppMetrica/i)
+		}
 	})
 })

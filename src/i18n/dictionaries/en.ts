@@ -151,7 +151,7 @@ export const en: MessageCatalog = {
 	'settings.privacyLocal':
 		'Learning progress, practice statistics and texts you enter in “{app}” stay on this device.',
 	'settings.privacyAds':
-		'The app uses Yandex services (the advertising network and AppMetrica) for ads and aggregated technical/product analytics. Ads may be shown without personalization; turning personalization off does not turn ads off.',
+		'The app uses Yandex advertising and analytics services for ads and aggregated technical/product analytics. Ads may be shown without personalization; turning personalization off does not turn ads off.',
 	'settings.privacyNoAccount': '• No account is required',
 	'settings.privacyBackup': '• A backup is created only when you ask for it',
 	'settings.privacyTranslator': '• Translator text is not stored',
@@ -167,13 +167,13 @@ export const en: MessageCatalog = {
 	'consent.body':
 		'Analytics and ad personalization are separate choices. Declining personalization does not turn ads off.',
 	'consent.notLegalGrant':
-		'Passing setUserConsent(false) limits data use for ad selection. It is not, by itself, legal permission to show ads without consent.',
+		'Declining personalization limits how ads are selected. It does not, by itself, grant legal permission to show ads without consent where consent is required.',
 	'consent.personalization': 'Ad personalization',
 	'consent.personalizationHelp':
 		'Allow data use for personalized ads.',
 	'consent.analytics': 'App analytics',
 	'consent.analyticsHelp':
-		'Allow aggregated technical and product analytics in AppMetrica.',
+		'Allow aggregated technical and product analytics.',
 	'consent.continue': 'Continue',
 	'consent.declineOptional': 'Decline optional choices',
 	'settings.about': 'About',

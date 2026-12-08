@@ -3,6 +3,7 @@
  * - Analytics, ads availability, and personalization stay independent.
  * - RuStore ads availability remains the store channel flag.
  * - Google Play waits for a first-run decision before SDK init.
+ * - Play analytics stays false until an explicit decision (variant B).
  * - Personalization refusal is not a global ads kill switch.
  * - setUserConsent(false) is an honest SDK signal, not a legal grant.
  */
@@ -37,17 +38,26 @@ export type RustoreAdsConsentState = {
 	/** Analytics purpose — independent of ads personalization. */
 	analyticsAllowed: boolean
 	analyticsDecision: PurposeDecision | null
+	/** ISO timestamp of the last durable consent decision, if any. */
+	decidedAtIso: string | null
 }
 
-const DEFAULT_STATE: RustoreAdsConsentState = {
-	schemaVersion: 1,
-	policyVersion: CONSENT_POLICY_VERSION,
-	monetizationNoticeSeen: false,
-	yandexUserConsent: false,
-	personalizationDecision: null,
-	// Existing RuStore installs keep analytics on until the user turns it off.
-	analyticsAllowed: true,
-	analyticsDecision: null,
+function defaultAnalyticsAllowed (): boolean {
+	// Play: false until the first-run decision. RuStore keeps legacy on.
+	return getActiveStoreId() !== 'googleplay'
+}
+
+function createDefaultState (): RustoreAdsConsentState {
+	return {
+		schemaVersion: 1,
+		policyVersion: CONSENT_POLICY_VERSION,
+		monetizationNoticeSeen: false,
+		yandexUserConsent: false,
+		personalizationDecision: null,
+		analyticsAllowed: defaultAnalyticsAllowed(),
+		analyticsDecision: null,
+		decidedAtIso: null,
+	}
 }
 
 function decisionFromBoolean (
@@ -66,11 +76,11 @@ export async function readRustoreAdsConsent (): Promise<RustoreAdsConsentState> 
 	try {
 		const raw = await AsyncStorage.getItem(ADS_CONSENT_STORAGE_KEY)
 		if (!raw) {
-			return { ...DEFAULT_STATE }
+			return createDefaultState()
 		}
 		const parsed = JSON.parse(raw) as Partial<RustoreAdsConsentState>
 		if (parsed.schemaVersion !== 1) {
-			return { ...DEFAULT_STATE }
+			return createDefaultState()
 		}
 		const personalizationDecision =
 			parsed.personalizationDecision === 'granted' ||
@@ -86,6 +96,12 @@ export async function readRustoreAdsConsent (): Promise<RustoreAdsConsentState> 
 				: parsed.analyticsAllowed === undefined
 					? null
 					: decisionFromBoolean(parsed.analyticsAllowed)
+		const analyticsAllowed =
+			analyticsDecision != null
+				? analyticsDecision === 'granted'
+				: parsed.analyticsAllowed === undefined
+					? defaultAnalyticsAllowed()
+					: Boolean(parsed.analyticsAllowed)
 		return {
 			schemaVersion: 1,
 			policyVersion:
@@ -95,14 +111,16 @@ export async function readRustoreAdsConsent (): Promise<RustoreAdsConsentState> 
 			monetizationNoticeSeen: Boolean(parsed.monetizationNoticeSeen),
 			yandexUserConsent: Boolean(parsed.yandexUserConsent),
 			personalizationDecision,
-			analyticsAllowed:
-				parsed.analyticsAllowed === undefined
-					? true
-					: Boolean(parsed.analyticsAllowed),
+			analyticsAllowed,
 			analyticsDecision,
+			decidedAtIso:
+				typeof parsed.decidedAtIso === 'string' &&
+				parsed.decidedAtIso.length > 0
+					? parsed.decidedAtIso
+					: null,
 		}
 	} catch {
-		return { ...DEFAULT_STATE }
+		return createDefaultState()
 	}
 }
 
@@ -151,6 +169,7 @@ export async function bootstrapRustoreAdsConsent (): Promise<RustoreAdsConsentSt
 function withResolvedConsent (
 	current: RustoreAdsConsentState,
 	patch: Partial<RustoreAdsConsentState>,
+	options: { recordDecision?: boolean } = {},
 ): RustoreAdsConsentState {
 	const next: RustoreAdsConsentState = {
 		...current,
@@ -164,6 +183,9 @@ function withResolvedConsent (
 		next.personalizationDecision,
 		next.monetizationNoticeSeen,
 	)
+	if (options.recordDecision) {
+		next.decidedAtIso = new Date().toISOString()
+	}
 	return next
 }
 
@@ -176,20 +198,24 @@ export async function acknowledgeMonetizationNotice (options: {
 	analyticsAllowed?: boolean
 }): Promise<RustoreAdsConsentState> {
 	const current = await readRustoreAdsConsent()
-	const next = withResolvedConsent(current, {
-		monetizationNoticeSeen: true,
-		personalizationDecision: options.yandexUserConsent
-			? 'granted'
-			: 'denied',
-		analyticsAllowed:
-			options.analyticsAllowed ?? current.analyticsAllowed,
-		analyticsDecision:
-			options.analyticsAllowed == null
-				? current.analyticsDecision
-				: options.analyticsAllowed
-					? 'granted'
-					: 'denied',
-	})
+	const next = withResolvedConsent(
+		current,
+		{
+			monetizationNoticeSeen: true,
+			personalizationDecision: options.yandexUserConsent
+				? 'granted'
+				: 'denied',
+			analyticsAllowed:
+				options.analyticsAllowed ?? current.analyticsAllowed,
+			analyticsDecision:
+				options.analyticsAllowed == null
+					? current.analyticsDecision
+					: options.analyticsAllowed
+						? 'granted'
+						: 'denied',
+		},
+		{ recordDecision: true },
+	)
 	await writeRustoreAdsConsent(next)
 	applyOptionalSdkPermissionsSync(permissionsFromConsent(next))
 	return next
@@ -200,10 +226,14 @@ export async function setPersonalizationConsent (
 	granted: boolean,
 ): Promise<RustoreAdsConsentState> {
 	const current = await readRustoreAdsConsent()
-	const next = withResolvedConsent(current, {
-		monetizationNoticeSeen: true,
-		personalizationDecision: granted ? 'granted' : 'denied',
-	})
+	const next = withResolvedConsent(
+		current,
+		{
+			monetizationNoticeSeen: true,
+			personalizationDecision: granted ? 'granted' : 'denied',
+		},
+		{ recordDecision: true },
+	)
 	await writeRustoreAdsConsent(next)
 	applyOptionalSdkPermissionsSync(permissionsFromConsent(next))
 	return next
@@ -213,10 +243,14 @@ export async function setAnalyticsAllowed (
 	allowed: boolean,
 ): Promise<RustoreAdsConsentState> {
 	const current = await readRustoreAdsConsent()
-	const next = withResolvedConsent(current, {
-		analyticsAllowed: allowed,
-		analyticsDecision: allowed ? 'granted' : 'denied',
-	})
+	const next = withResolvedConsent(
+		current,
+		{
+			analyticsAllowed: allowed,
+			analyticsDecision: allowed ? 'granted' : 'denied',
+		},
+		{ recordDecision: true },
+	)
 	await writeRustoreAdsConsent(next)
 	applyOptionalSdkPermissionsSync(permissionsFromConsent(next))
 	return next

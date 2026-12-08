@@ -145,8 +145,12 @@ export async function tryShowInterstitial (
 		if (kickPreload && reason === ADS_ELIGIBILITY_REASONS.AD_NOT_READY) {
 			preloadInterstitialAd()
 		}
+		// Temporary ad unreadiness must not burn the cold-launch opportunity.
+		const keepLaunchOpportunity =
+			reason === ADS_ELIGIBILITY_REASONS.AD_NOT_READY ||
+			reason === ADS_ELIGIBILITY_REASONS.SDK_NOT_READY
 		const next =
-			trigger === 'launch_threshold'
+			trigger === 'launch_threshold' && !keepLaunchOpportunity
 				? mergeInterstitialOutcome(
 					liveState,
 					consumeLaunchOpportunity(liveState),

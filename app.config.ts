@@ -77,6 +77,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 		'./plugins/withQaApplicationId.js',
 		'./plugins/withPlayLocalizedAppName.js',
 		'./plugins/withProductionSigning.js',
+		'./plugins/withAndroidBackupRules.js',
 	]
 
 	const next: ExpoConfig = {

@@ -1,10 +1,11 @@
-# Advertising architecture — Morse Trainer Phase R1.3
+# Advertising architecture — Morse Trainer (G4)
 
 ## Stack
 
 - Yandex Mobile Ads RN **8.7.0** (manual init).
-- AppMetrica RN **4.2.0** — permission API: `setDataSendingEnabled`.
+- AppMetrica RN **4.2.0** — permission API: `setDataSendingEnabled`; Play activates only after analytics grant.
 - Runtime: `src/ads/*`.
+- Interstitial params (G4): cooldown **60s**, session cap **3**, launch threshold **3–5**, meaningful sessions **1**. Launch opportunity is kept on temporary ad unreadiness.
 
 ## Interstitial — preload-first
 
